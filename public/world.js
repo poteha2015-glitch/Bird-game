@@ -1,0 +1,513 @@
+import { birds, limit } from './birds.js'
+
+export const size = 3600,
+  mid = size / 2,
+  arena = 485,
+  tick = 1 / 30
+export const clamp = (x, min, max) => Math.max(min, Math.min(max, x))
+export const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
+export const center = { x: mid, y: mid }
+export const biome = (x, y) => (x >= mid ? 1 : 0) + (y >= mid ? 2 : 0)
+export function rng(seed) {
+  return () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296
+}
+
+const seed = rng(2412)
+export const rocks = []
+for (let i = 0; i < 465; i++) {
+  const x = 70 + seed() * (size - 140),
+    y = 70 + seed() * (size - 140)
+  const kind = [
+    [0, 0, 1, 3],
+    [5, 6, 5],
+    [2, 2, 4],
+    [7, 8, 7],
+  ][biome(x, y)]
+  const type = kind[Math.floor(seed() * kind.length)]
+  const r = 30 + seed() * 23
+  const p = { x, y, r, type }
+  if (distance(p, center) > arena + r + 85 && rocks.every((t) => distance(p, t) > t.r + r + 84))
+    rocks.push(p)
+}
+
+// Keep the most common player spawn in each region clear of foliage.
+for (let i = rocks.length - 1; i >= 0; i--) {
+  const { x, y } = rocks[i]
+  if (Math.hypot(Math.abs(x - mid) - 682, Math.abs(y - mid) - 682) < 125) rocks.splice(i, 1)
+}
+
+function move(p, dx, dy) {
+  p.x += dx
+  p.y += dy
+  const radius = p.tiny > 0 ? 13 : 24
+  for (const q of rocks) {
+    if (Math.abs(q.x - p.x) > q.r + radius || Math.abs(q.y - p.y) > q.r + radius) continue
+    const d = distance(p, q)
+    if (d < q.r + radius) {
+      const a = Math.atan2(p.y - q.y, p.x - q.x)
+      p.x = q.x + Math.cos(a) * (q.r + radius)
+      p.y = q.y + Math.sin(a) * (q.r + radius)
+    }
+  }
+  p.x = clamp(p.x, radius, size - radius)
+  p.y = clamp(p.y, radius, size - radius)
+}
+
+export function start(players, random = Math.random) {
+  if (!players.length || players.length > limit) throw Error('Нужно от 1 до 20 игроков')
+  const s = {
+    time: -3,
+    ring: 2550,
+    units: [],
+    shots: [],
+    fields: [],
+    items: [],
+    fx: [],
+    end: false,
+    next: 0,
+  }
+  const pool = birds.filter((b) => !players.some((p) => p.bird === b.id))
+  const slots = [[], [], [], []]
+  for (let i = 0; i < limit; i++) {
+    const human = players[i]
+    const b = human ? birds[human.bird] : pool.splice(Math.floor(random() * pool.length), 1)[0]
+    const requested = human?.place ?? i % 4
+    let zone = requested
+    while (slots[zone].length >= 5) zone = (zone + 1) % 4
+    const slot = [2, 0, 4, 1, 3][slots[zone].length]
+    slots[zone].push(i)
+    const a = [Math.PI, Math.PI * 1.5, Math.PI / 2, 0][zone] + ((slot + 0.5) * Math.PI) / 10
+    const d = slot % 2 === 0 ? 965 : 1300
+    const p = {
+      id: i,
+      bird: b.id,
+      bot: !human,
+      x: mid + Math.cos(a) * d,
+      y: mid + Math.sin(a) * d,
+      hp: b.hp,
+      kills: 0,
+      rank: 0,
+      angle: a + Math.PI,
+      cd: 0,
+      fire: 0,
+      hurt: 0,
+      mark: 0,
+      root: 0,
+      slow: 0,
+      stun: 0,
+      haste: 0,
+      shield: 0,
+      life: 0,
+      rapid: 0,
+      tiny: 0,
+      drift: random() * 6.28,
+      think: random() * 0.7,
+      level: 0,
+      flash: 0,
+    }
+    move(p, 0, 0)
+    s.units.push(p)
+  }
+  for (let i = 0; i < 42; i++) {
+    const item = { x: 100 + random() * (size - 200), y: 100 + random() * (size - 200), heal: i % 3 === 0 }
+    if (distance(item, center) > arena + 30 && rocks.every((r) => distance(item, r) > r.r + 35))
+      s.items.push(item)
+  }
+  return s
+}
+
+function effect(s, p, type, value, from) {
+  s.fx.push({ type, x: p.x, y: p.y, value, from: from && { x: from.x, y: from.y }, id: p.id })
+}
+function heal(s, p, n) {
+  const added = Math.min(birds[p.bird].hp - p.hp, n)
+  if (added > 0 && p.hp > 0) {
+    p.hp += added
+    if (added >= 3) effect(s, p, 'heal', Math.round(added))
+  }
+}
+function damage(s, p, amount, owner) {
+  if (p.hp <= 0 || (owner && p.shield > 0)) return 0
+  if (owner) {
+    amount *= (owner.bot ? 0.63 : 1) * (1 + owner.level * 0.095)
+    if (p.mark > 0 && p.hunter === owner.id) amount *= 2
+  }
+  const taken = Math.min(amount, p.hp)
+  p.hp -= taken
+  p.hurt = 4
+  p.flash = 0.135
+  if (amount >= 3) effect(s, p, 'hit', Math.round(taken))
+  if (p.hp <= 0) {
+    if (p.life > 0) {
+      p.life = 0
+      p.hp = 55
+      p.shield = 1
+      effect(s, p, 'heal', 55)
+    } else {
+      p.rank = 1 + s.units.filter((u) => u.hp > 0).length
+      if (owner) owner.kills++
+      p.killer = owner?.bird ?? -1
+      effect(s, p, 'out', p.bird)
+      s.items.push({ x: p.x, y: p.y, heal: false })
+    }
+  }
+  return taken
+}
+function nearby(s, p, r) {
+  return s.units
+    .filter((u) => u !== p && u.hp > 0 && distance(p, u) <= r)
+    .sort((a, b) => distance(a, p) - distance(b, p))
+}
+function shoot(s, p, a, damage, speed = 675, range = 570, style = 'basic', track) {
+  s.shots.push({
+    x: p.x,
+    y: p.y,
+    owner: p.id,
+    a,
+    speed,
+    ttl: range / speed,
+    damage,
+    style,
+    track,
+    id: s.next++,
+  })
+}
+function push(u, p, force) {
+  const a = Math.atan2(u.y - p.y, u.x - p.x)
+  move(u, Math.cos(a) * force, Math.sin(a) * force)
+}
+
+export function cast(s, p, a) {
+  const k = p.bird,
+    b = birds[k],
+    targets = nearby(s, p, 620),
+    target = targets[0]
+  if (p.cd > 0 || p.stun > 0 || p.hp <= 0) return false
+  if ([3, 4, 5, 24, 25, 26].includes(k) && !target) {
+    effect(s, p, 'miss')
+    return false
+  }
+  p.cd = b.cd
+  effect(s, p, 'cast', k)
+  const area = (r, fn) => targets.filter((t) => distance(t, p) <= r).forEach(fn)
+  const field = (r, ttl, aim = false) => {
+    const at = aim ? (target ?? { x: p.x + Math.cos(a) * 280, y: p.y + Math.sin(a) * 280 }) : p
+    s.fields.push({ x: at.x, y: at.y, r, ttl, kind: k, owner: p.id, pulse: 0 })
+  }
+  const zap = (t, n) => {
+    effect(s, t, 'arc', k, p)
+    return damage(s, t, n, p)
+  }
+  const burst = (n, angle, step, dmg, speed, len, style) => {
+    for (let i = 0; i < n; i++) shoot(s, p, angle + (i - (n - 1) / 2) * step, dmg, speed, len, style)
+  }
+  switch (k) {
+    case 0:
+      burst(7, a, 0.145, 24, 830, 660, 'fire')
+      break
+    case 1:
+      p.shield = 3
+      area(260, (t) => (t.slow = 3))
+      break
+    case 2: {
+      const prev = { x: p.x, y: p.y },
+        dx = Math.cos(a),
+        dy = Math.sin(a)
+      move(p, dx * 345, dy * 345)
+      effect(s, p, 'dash', k, prev)
+      p.shield = 0.35
+      for (const t of targets) {
+        const x = t.x - prev.x,
+          y = t.y - prev.y
+        if (Math.abs(x * dy - y * dx) < 78 && x * dx + y * dy >= 0 && x * dx + y * dy <= 400)
+          damage(s, t, 48, p)
+      }
+      break
+    }
+    case 3:
+      target.root = 2
+      zap(target, 22)
+      break
+    case 4: {
+      let prev = p
+      const seen = new Set([p])
+      for (let i = 0; i < 4; i++) {
+        const t = nearby(s, prev, i ? 360 : 620).find((u) => !seen.has(u))
+        if (!t) break
+        seen.add(t)
+        effect(s, t, 'arc', k, prev)
+        damage(s, t, 40 - i * 4, p)
+        prev = t
+      }
+      break
+    }
+    case 5:
+      zap(target, 35)
+      push(target, p, 80 - distance(p, target))
+      target.slow = 1.5
+      break
+    case 6:
+      heal(s, p, 48)
+      break
+    case 7:
+      area(260, (t) => {
+        damage(s, t, 34, p)
+        push(t, p, 195)
+      })
+      break
+    case 8:
+      field(175, 5)
+      break
+    case 9:
+      field(115, 20)
+      break
+    case 10:
+      burst(12, a, 0.115, 13, 710, 305, 'fire')
+      break
+    case 11:
+      p.haste = 4
+      break
+    case 12:
+      for (let i = -1; i <= 1; i++) shoot(s, p, a + i * 0.62, 17, 495, 825, 'mail', target?.id)
+      break
+    case 13:
+      area(230, (t) => {
+        if (Math.cos(a - Math.atan2(t.y - p.y, t.x - p.x)) > 0.45) damage(s, t, 68, p)
+      })
+      break
+    case 14:
+      area(270, (t) => {
+        t.stun = 1.6
+        damage(s, t, 19, p)
+      })
+      break
+    case 15:
+      field(158, 4, true)
+      break
+    case 16:
+      move(p, -Math.cos(a) * 190, -Math.sin(a) * 190)
+      heal(s, p, 30)
+      break
+    case 17:
+      p.life = 6
+      break
+    case 18:
+      p.rapid = 3
+      break
+    case 19:
+      burst(24, a, Math.PI / 12, 32, 755, 590, 'fan')
+      break
+    case 20: {
+      const d = Math.min(265, target ? distance(p, target) : 265)
+      move(p, Math.cos(a) * d, Math.sin(a) * d)
+      area(157, (t) => {
+        damage(s, t, 45, p)
+        push(t, p, 130)
+      })
+      effect(s, p, 'cast', k)
+      break
+    }
+    case 21:
+      s.shots = s.shots.filter((q) => q.owner === p.id || distance(q, p) > 580)
+      p.haste = 2
+      p.shield = 0.7
+      break
+    case 22:
+      shoot(s, p, a, 58, 1160, 1040, 'lance')
+      break
+    case 23:
+      field(160, 5)
+      break
+    case 24:
+      target.mark = 6
+      target.hunter = p.id
+      zap(target, 5)
+      break
+    case 25:
+      heal(s, p, zap(target, 32))
+      break
+    case 26:
+      targets.slice(0, 2).forEach((t) => zap(t, 31))
+      break
+    case 27:
+      p.tiny = 5
+      break
+    case 28:
+      field(195, 1, true)
+      break
+    case 29:
+      field(215, 3, true)
+      break
+  }
+  return true
+}
+
+function updateFields(s) {
+  s.fields = s.fields.filter((f) => {
+    f.ttl -= tick
+    f.pulse -= tick
+    const p = s.units[f.owner]
+    if (f.kind === 23 && distance(p, f) <= f.r) heal(s, p, 13 * tick)
+    const targets = s.units.filter((t) => t !== p && t.hp > 0 && distance(t, f) <= f.r)
+    for (const t of targets) {
+      if (f.kind === 8 && f.pulse <= 0) damage(s, t, 8, p)
+      if (f.kind === 15) {
+        t.slow = 0.45
+        if (f.pulse <= 0) damage(s, t, 5, p)
+      }
+      if (f.kind === 29) {
+        push(t, f, -Math.min(distance(t, f), 180 * tick))
+        if (f.pulse <= 0) damage(s, t, 4, p)
+      }
+      if (f.kind === 9 && f.ttl < 19.35) {
+        damage(s, t, 62, p)
+        f.ttl = 0
+      }
+      if (f.kind === 28 && f.ttl <= 0) damage(s, t, 72, p)
+    }
+    if (f.pulse <= 0) f.pulse = 0.4
+    if (f.ttl <= 0 && (f.kind === 28 || f.kind === 9)) effect(s, f, 'cast', f.kind)
+    return f.ttl > 0
+  })
+}
+
+function updateShots(s) {
+  s.shots = s.shots.filter((q) => {
+    const p = s.units[q.owner],
+      target = s.units[q.track]
+    if (target?.hp > 0) {
+      const d = Math.atan2(target.y - q.y, target.x - q.x) - q.a
+      q.a += clamp(Math.atan2(Math.sin(d), Math.cos(d)), -0.12, 0.12)
+    }
+    q.x += Math.cos(q.a) * q.speed * tick
+    q.y += Math.sin(q.a) * q.speed * tick
+    q.ttl -= tick
+    if (q.ttl <= 0 || q.x < 0 || q.y < 0 || q.y > size || q.x > size) return false
+    if (q.style !== 'lance' && rocks.some((r) => Math.abs(r.x - q.x) < r.r && distance(r, q) < r.r)) {
+      effect(s, q, 'spark', p.bird)
+      return false
+    }
+    for (const t of s.units) {
+      if (t === p || t.hp <= 0 || q.hit?.includes(t.id)) continue
+      if (distance(q, t) < (t.tiny > 0 ? 21 : 37)) {
+        damage(s, t, q.damage, p)
+        effect(s, q, 'spark', p.bird)
+        if (q.style !== 'lance') return false
+        ;(q.hit ??= []).push(t.id)
+      }
+    }
+    return true
+  })
+}
+
+function ai(s, p, target) {
+  const dist = target ? distance(p, target) : Infinity
+  const toCenter = distance(p, center)
+  const t = s.time
+  const nearRing = toCenter > s.ring - 155
+  const a = target ? Math.atan2(target.y - p.y, target.x - p.x) : p.angle
+  const wander = Math.sin(t * 1.6 + p.drift) * 0.78
+  let direction = Math.atan2(mid - p.y, mid - p.x) + wander
+  const rush = [7, 8, 9, 10, 13, 14, 20].includes(p.bird)
+  if (!nearRing && target && dist < 790) {
+    direction =
+      a + (dist < (rush ? 135 : 315) ? 1.72 * Math.sign(Math.cos(t * 0.56 + p.drift)) : 0) + wander * 0.6
+  }
+  const obstacle = rocks.find(
+    (r) =>
+      Math.abs(p.x - r.x) < 120 &&
+      Math.hypot(p.x + 65 * Math.cos(direction) - r.x, p.y + 65 * Math.sin(direction) - r.y) < r.r + 40,
+  )
+  if (obstacle) {
+    const bearing = Math.atan2(obstacle.y - p.y, obstacle.x - p.x)
+    direction = bearing + (Math.sin(direction - bearing) > 0 ? 1 : -1) * 1.32
+  }
+  const aim = a + Math.sin(4 * t + p.drift) * 0.18
+  p.think -= tick
+  const use = p.think <= 0 && t > 4 && dist < (rush ? 198 : 470)
+  if (use) p.think = 2 + Math.random() * 3
+  return {
+    x: Math.cos(direction) * 0.77,
+    y: Math.sin(direction) * 0.77,
+    ax: Math.cos(aim),
+    ay: Math.sin(aim),
+    shoot: t > 1.5 && dist < 525,
+    power: use,
+  }
+}
+const countdowns = [
+  'fire',
+  'cd',
+  'root',
+  'slow',
+  'stun',
+  'haste',
+  'shield',
+  'life',
+  'rapid',
+  'tiny',
+  'hurt',
+  'flash',
+  'mark',
+]
+export function step(s, inputs) {
+  if (s.end) return
+  s.time += tick
+  if (s.time < 0) return
+  s.ring = clamp(2200 - (s.time - 3) * 29, 0, 2550)
+  for (const p of s.units) {
+    if (p.hp <= 0) continue
+    for (const key of countdowns) if (p[key] > 0) p[key] = Math.max(0, p[key] - tick)
+    const b = birds[p.bird]
+    const target = nearby(s, p, 900)[0]
+    const input = p.bot ? ai(s, p, target) : inputs[p.id] || {}
+    const { x = 0, y = 0, ax = 0, ay = 0, shoot: firing, power } = input
+    const scale =
+      (b.speed * tick * (p.haste > 0 ? 1.85 : p.tiny > 0 ? 1.38 : p.slow > 0 ? 0.4 : 1)) /
+      Math.max(1, Math.hypot(x, y))
+    if (p.stun <= 0) {
+      if (p.root <= 0) move(p, x * scale, y * scale)
+      if (ax || ay) p.angle = Math.atan2(ay, ax)
+      else if (target && distance(target, p) < 650) p.angle = Math.atan2(target.y - p.y, target.x - p.x)
+      else if (x || y) p.angle = Math.atan2(y, x)
+      if (power) cast(s, p, p.angle)
+      if ((firing || input.tap) && p.fire <= 0) {
+        const angle = input.tap && (input.tx || input.ty) ? Math.atan2(input.ty, input.tx) : p.angle
+        shoot(s, p, angle, b.damage)
+        p.fire = (p.bot ? 0.67 : 0.31) * (p.rapid > 0 ? 0.33 : 1)
+      }
+    }
+    input.power = false
+    input.tap = false
+    if (distance(p, center) > s.ring || s.ring <= 0) damage(s, p, (s.ring <= 0 ? 85 : 18) * tick)
+    else if (p.hurt <= 0) heal(s, p, 5 * tick)
+    if (p.hp <= 0) continue
+    for (let i = s.items.length - 1; i >= 0; i--) {
+      const item = s.items[i]
+      if (distance(p, item) > 51 || (item.heal ? p.hp >= b.hp : p.level >= 8)) continue
+      if (item.heal) heal(s, p, 32)
+      else {
+        p.level++
+        effect(s, p, 'boost', p.level)
+      }
+      s.items.splice(i, 1)
+    }
+    for (const q of s.units) {
+      if (q.hp <= 0 || q.id >= p.id) continue
+      const d = distance(p, q)
+      if (d < 49) {
+        push(p, q, (49 - d) / 2)
+        push(q, p, (49 - d) / 2)
+      }
+    }
+  }
+  updateShots(s)
+  updateFields(s)
+  const alive = s.units.filter((u) => u.hp > 0)
+  if (alive.length <= 1) {
+    s.end = true
+    const winner = alive[0] ?? s.units.find((u) => u.rank === 1)
+    winner.rank = 1
+    s.winner = winner.id
+  }
+}

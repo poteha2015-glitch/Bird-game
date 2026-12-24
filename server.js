@@ -1,0 +1,216 @@
+import { createServer } from 'node:http'
+import { readFile } from 'node:fs/promises'
+import { randomInt } from 'node:crypto'
+import { fileURLToPath } from 'node:url'
+import { networkInterfaces } from 'node:os'
+import { resolve } from 'node:path'
+import { WebSocketServer, WebSocket } from 'ws'
+import { birds, limit, places } from './public/birds.js'
+import { start, step } from './public/world.js'
+
+const types = {
+  html: 'text/html; charset=utf-8',
+  js: 'text/javascript; charset=utf-8',
+  css: 'text/css',
+  webp: 'image/webp',
+  woff2: 'font/woff2',
+  txt: 'text/plain',
+}
+async function serve(req, res) {
+  try {
+    let path = new URL(req.url, 'http://localhost').pathname
+    if (path === '/') path = '/index.html'
+    const type = types[path.split('.').at(-1)]
+    if (!/^\/(?:art\/|fonts\/)?[a-zA-Z0-9-]+\.[a-z0-9]+$/.test(path) || !type) throw Error()
+    const file = await readFile(new URL('./public' + path, import.meta.url))
+    res.writeHead(200, { 'Content-Type': type, 'X-Content-Type-Options': 'nosniff' })
+    res.end(file)
+  } catch {
+    res.writeHead(404)
+    res.end('Not found')
+  }
+}
+
+function send(client, data) {
+  if (client.readyState === WebSocket.OPEN) client.send(JSON.stringify(data))
+}
+function newCode(rooms) {
+  const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+  let code
+  do {
+    code = Array.from({ length: 5 }, () => letters[randomInt(letters.length)]).join('')
+  } while (rooms.has(code))
+  return code
+}
+function lobby(room) {
+  const players = room.clients.map((c) => c.player)
+  room.clients.forEach((c, i) => send(c, { type: 'lobby', code: room.code, host: i === 0, players }))
+}
+function reject(c, reason) {
+  send(c, { type: 'error', reason })
+  c.close()
+}
+const axis = (v) => (Number.isFinite(v) ? Math.max(-1, Math.min(1, v)) : 0)
+function onMessage(client, m, rooms) {
+  if (!m || typeof m !== 'object') return
+  let room = client.room
+  if (!room) {
+    if (
+      m.type !== 'join' ||
+      !Number.isInteger(m.bird) ||
+      !birds[m.bird] ||
+      !Number.isInteger(m.place) ||
+      !places[m.place] ||
+      typeof m.code !== 'string'
+    )
+      return reject(client, 'Проверь данные входа.')
+    if (!m.code) {
+      if (rooms.size >= 100) return reject(client, 'Сервер заполнен. Попробуй позже.')
+      room = { code: newCode(rooms), clients: [], inputs: [], world: null }
+      rooms.set(room.code, room)
+    } else room = rooms.get(m.code)
+    if (!room) return reject(client, 'Комната не найдена. Проверь код и адрес игры.')
+    if (room.world) return reject(client, 'Бой уже начался. Дождись следующего матча.')
+    if (room.clients.length >= limit) return reject(client, 'В комнате уже 20 игроков.')
+    client.room = room
+    client.player = { bird: m.bird, place: m.place }
+    room.clients.push(client)
+    lobby(room)
+    return
+  }
+  if (m.type === 'go' && !room.world && room.clients[0] === client) {
+    room.world = start(room.clients.map((c) => c.player))
+    room.clients.forEach((c, id) => {
+      c.slot = id
+      send(c, { type: 'start', id })
+    })
+  }
+  if (m.type === 'input' && room.world && !room.world.end) {
+    const i = client.slot
+    room.inputs[i] = {
+      x: axis(m.x),
+      y: axis(m.y),
+      ax: axis(m.ax),
+      ay: axis(m.ay),
+      shoot: m.shoot === true,
+      tap: m.tap === true || !!room.inputs[i]?.tap,
+      tx: m.tap ? axis(m.tx) : room.inputs[i]?.tx,
+      ty: m.tap ? axis(m.ty) : room.inputs[i]?.ty,
+      power: m.power === true || !!room.inputs[i]?.power,
+    }
+    client.lastInput = Date.now()
+  }
+}
+
+// Only the server simulates the match. Do not send bot decisions or collision geometry.
+function snapshot(world) {
+  const round = (v) => Math.round(v * 10) / 10
+  const units = world.units.map((p) => ({
+    id: p.id,
+    bird: p.bird,
+    bot: p.bot,
+    x: round(p.x),
+    y: round(p.y),
+    hp: Math.ceil(p.hp),
+    angle: round(p.angle),
+    cd: round(p.cd),
+    kills: p.kills,
+    rank: p.rank,
+    killer: p.killer,
+    level: p.level,
+    flash: p.flash > 0,
+    shield: p.shield > 0,
+    life: p.life > 0,
+    tiny: p.tiny > 0,
+    mark: p.mark > 0,
+    stun: p.stun > 0,
+    slow: p.slow > 0,
+    root: p.root > 0,
+    rapid: p.rapid > 0,
+    haste: p.haste > 0,
+  }))
+  const shots = world.shots.map((q) => ({
+    x: round(q.x),
+    y: round(q.y),
+    id: q.id,
+    owner: q.owner,
+    a: round(q.a),
+    style: q.style,
+  }))
+  return JSON.stringify({ ...world, units, shots })
+}
+export function gameServer() {
+  const server = createServer(serve)
+  const wss = new WebSocketServer({ server, path: '/play', maxPayload: 1024 })
+  const rooms = new Map()
+  wss.on('connection', (client) => {
+    client.alive = true
+    client.count = 0
+    client.on('pong', () => (client.alive = true))
+    client.on('error', () => client.terminate())
+    client.on('message', (data) => {
+      if (++client.count > 120) return
+      let m
+      try {
+        m = JSON.parse(data.toString())
+      } catch {
+        return reject(client, 'Неизвестный формат.')
+      }
+      onMessage(client, m, rooms)
+    })
+    client.on('close', () => {
+      const room = client.room
+      if (!room) return
+      room.clients = room.clients.filter((c) => c !== client)
+      if (!room.clients.length) rooms.delete(room.code)
+      else if (room.world) room.world.units[client.slot].bot = true
+      else lobby(room)
+    })
+  })
+  let frame = 0
+  const timer = setInterval(() => {
+    frame++
+    if (frame % 30 === 0)
+      for (const c of wss.clients) {
+        c.count = 0
+        if (frame % 600 === 0) {
+          if (!c.alive || !c.room) {
+            c.terminate()
+            continue
+          }
+          c.alive = false
+          c.ping()
+        }
+      }
+    for (const room of rooms.values()) {
+      const w = room.world
+      if (!w || w.end) continue
+      for (const c of room.clients) if (Date.now() - c.lastInput > 650) room.inputs[c.slot] = {}
+      step(w, room.inputs)
+      if (frame % 2 === 0 || w.end) {
+        const payload = snapshot(w)
+        for (const c of room.clients) {
+          if (c.readyState === 1 && (c.bufferedAmount < 150000 || w.end)) c.send(payload)
+        }
+        w.fx.length = 0
+      }
+    }
+  }, 1000 / 30)
+  timer.unref()
+  server.on('close', () => {
+    clearInterval(timer)
+    wss.close()
+  })
+  return server
+}
+
+if (resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const port = Number(process.env.PORT) || 3000
+  gameServer().listen(port, '0.0.0.0', () => {
+    console.log('Bird Game · http://localhost:' + port)
+    for (const net of Object.values(networkInterfaces()).flat()) {
+      if (net.family === 'IPv4' && !net.internal)
+        console.log(`В одной сети Wi-Fi · http://${net.address}:${port}`)
+    }
+  })
+}
