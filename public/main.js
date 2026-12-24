@@ -63,9 +63,10 @@ function help() {
     <h3>Шедевр · 20 птиц</h3>
     <p>Побеждает последняя птица на карте. Лети к каменному кругу в центре. За красной границей ты теряешь здоровье.</p>
     <h3>Управление</h3>
-    <p>Слева двигай джойстик. Зажми красную кнопку для автоатаки или потяни её, чтобы прицелиться. Жёлтая кнопка включает способность.</p>
-    <p>На компьютере двигайся клавишами WASD или стрелками. Зажми пробел для атаки ближайшего врага или стреляй мышью. E или правая кнопка — способность.</p>
-    <h3>Усиления</h3><p>Золотые молнии увеличивают урон, зелёные аптечки возвращают здоровье. Уйди из-под огня на 4 секунды, чтобы начать лечиться.</p>
+    <p>На телефоне двигайся левым джойстиком. Проведи пальцем по небу, чтобы осмотреться. Удерживай красную кнопку для автоатаки или тяни её для прицеливания. Жёлтая кнопка включает способность.</p>
+    <p>На компьютере двигайся на WASD. Стрелками поворачивай голову. Для прицельного огня зажми левую кнопку мыши и веди прицел, для автоатаки держи пробел. E или правая кнопка — способность.</p>
+    <p>F или кнопка «Выше» меняет высоту. Нажми M или коснись мини-карты, чтобы увидеть остров.</p>
+    <h3>Усиления</h3><p>Золотые бонусы увеличивают урон, зелёные восстанавливают здоровье. Уйди из-под огня на 4 секунды, чтобы начать лечиться.</p>
     </div>${button('ok', 'Понятно', null, 'primary')}`,
   )
   $('#ok').onclick = () => modal.close()
@@ -126,7 +127,7 @@ function collection() {
         popup(
           b.name,
           `<div class="detail" data-p="${b.palette}">
-      ${img(b.id)}<div><h3>${b.species}</h3>
+      ${img(b.id)}<div><h3>${b.species}</h3><section class="basic"><b>${icon('target')} ${b.attack}</b><p>${b.description}</p></section>
       ${ability(b)}<p>${b.info} Перезарядка — ${b.cd} с.</p>
       <div class="stats"><span>${icon('heart')} ${b.hp}</span><span>${icon('target')} ${b.damage}</span><span>${icon('wind')} ${b.speed}</span></div></div></div>
       <div class="actions">${button('back', 'Все птицы', 'back')}${button('confirm', 'Выбрать', 'check', 'primary')}</div>`,
@@ -151,7 +152,7 @@ function lobby() {
     <div class="panel">
       <h2 class="outline">Шедевр</h2>
       <div class="subtitle">${icon('people')} До 20 игроков · На выживание</div>
-      <div class="abilityBox">${ability(b)}<p>${b.info}</p></div>
+      <div class="abilityBox"><div class="basic"><b>${icon('target')} ${b.attack}</b><p>${b.description}</p></div><div>${ability(b)}<p>${b.info}</p></div></div>
       <div class="location-title">Стартовая локация</div>
       <div class="places">${places.map((name, i) => `<button data-place="${i}" aria-pressed="${place === i}"><img src="${asset('art/p' + [0, 6, 2, 7][i] + '.webp')}" alt=""><b>${name}</b></button>`).join('')}</div>
       ${button('solo', 'Бой с ботами', 'play', 'primary')}

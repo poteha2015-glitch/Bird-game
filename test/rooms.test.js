@@ -66,3 +66,24 @@ test('Invite, leader-only start, invalid join, shared match and takeover', { tim
   const more = await guest.receive((m) => m.units?.[0].bot)
   assert.equal(more.units.filter((u) => u.bot).length, 19)
 })
+
+test(
+  'The server sends altitude and vertical shot velocity to another player',
+  { timeout: 10000 },
+  async (t) => {
+    const join = await roomTest(t)
+    const host = await join()
+    const { code } = await host.receive((m) => m.type === 'lobby')
+    const guest = await join(code, 2, 1)
+    await host.receive((m) => m.players?.length === 2)
+    host.sendJSON({ type: 'go' })
+    await guest.receive((m) => m.time > -0.32)
+    host.sendJSON({ type: 'input', ax: 1, ay: 0, pitch: 0.4, high: true, shoot: true })
+    const state = await guest.receive((m) => m.shots?.some((q) => q.owner === 0))
+    const shot = state.shots.find((q) => q.owner === 0)
+    assert.equal(shot.kind, 0)
+    assert(shot.h > 0 && shot.vy > 0)
+    assert(state.units[0].lift > 0)
+    assert.equal(state.units[0].pitch, 0.4)
+  },
+)

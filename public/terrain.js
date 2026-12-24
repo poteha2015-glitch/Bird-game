@@ -40,7 +40,7 @@ function region(ctx, k, pad, color) {
   ctx.restore()
 }
 
-function plaza(ctx, random) {
+export function plaza(ctx, random) {
   ctx.save()
   ctx.translate(mid, mid)
   disc(ctx, 0, 16, arena + 12, '#12295140')

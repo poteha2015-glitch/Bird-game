@@ -35,6 +35,7 @@
   </header>
   <main id="menu"></main>
   <section id="battle" hidden>
+    <canvas id="scene" aria-hidden="true"></canvas>
     <canvas id="field"></canvas>
     <div id="hud">
       <div class="topHud">
@@ -42,6 +43,8 @@
         <div class="metrics"><span id="alive"></span><span id="kills"></span></div>
         <div id="zone"></div>
       </div>
+      <button id="altitude" aria-pressed="false" aria-label="Сменить высоту"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m4 12 8-7 8 7M4 20l8-7 8 7"/></svg><span>Выше</span></button>
+      <button id="mapButton" aria-label="Карта острова"></button>
       <div id="announcement"></div>
       <div class="keys">WASD · Полёт &nbsp; Пробел · Атака &nbsp; E · Способность</div>
       <div id="stick" class="stick"><i></i></div>
@@ -52,6 +55,7 @@
     </div>
   </section>
   <dialog id="modal"></dialog>
+  <script type="importmap">{"imports":{"three":"/three.js"}}</script>
   <script type="module" src="main.js"></script>
 </body>
 </html>

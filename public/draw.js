@@ -35,7 +35,25 @@ function drawProp(c, r, units) {
   disc(c, r.x + 6, r.y + 6, w * 0.44, '#153f603d', null, 0, r.r * 0.82)
   const img = objects[r.type]
   if (units.some((u) => u.y < r.y && u.y > r.y - h && Math.abs(u.x - r.x) < w * 0.5)) c.globalAlpha = 0.23
-  c.drawImage(img, r.x - w * 0.5, r.y - h + r.r * 0.66, w, h)
+  if (img) c.drawImage(img, r.x - w * 0.5, r.y - h + r.r * 0.66, w, h)
+  else {
+    c.translate(r.x, r.y)
+    c.scale(r.r, r.r)
+    if (r.type === 11) {
+      for (let i = 0; i < 5; i++) {
+        const d = 1.08 - i * 0.18
+        box(c, -d, -d - i * 0.12, 2 * d, 1.63 * d, 0.08, i === 4 ? '#ffe6af' : '#e9b172', '#a35328', 0.065)
+      }
+    } else {
+      const light = r.type === 9
+      for (let i = 0; i < 6; i++) {
+        const d = 1 - i * 0.085
+        disc(c, 0, -i * 0.25, d, i % 2 === 1 && light ? '#d44e3d' : '#ebdebd', '#5b4639', 0.045, 0.56 * d)
+      }
+      disc(c, 0, -1.55, 0.59, light ? '#ce4c31' : '#425d7d', '#482e34', 0.065, 0.42)
+      disc(c, 0, -1.63, 0.19, '#ffec92')
+    }
+  }
   c.restore()
 }
 function drawBird(c, p, me, tm, watching) {
@@ -294,7 +312,7 @@ export function render(canvas, world, me, cam, fx, tm, aim, touch, watching) {
     if (r.r) drawProp(c, r, units)
     else drawBird(c, r, me, tm, watching)
   }
-  for (const q of world.shots) if (visible(q, 80)) bullet(c, q, world)
+  for (const q of world.shots) if (!(q.delay > 0) && visible(q, 80)) bullet(c, q, world)
   for (const e of fx) if (visible(e, 270)) particles(c, e)
   c.restore()
   if (distance(me, center) > world.ring) {

@@ -20,12 +20,14 @@ const app = await build({
 })
 const script = `globalThis.birdArt=${JSON.stringify(art)};${app.outputFiles[0].text}`
 const license = ['Lilita', 'Rubik'].map((font) => read('fonts/' + font + '-LICENSE.txt')).join('\n')
+const threeLicense = readFileSync('node_modules/three/LICENSE', 'utf8')
 const html = read('index.html')
+  .replace(/<script type="importmap">.*?<\/script>/, '')
   .replace('art/b1.webp', data('art/b1.webp'))
   .replace('<link rel="stylesheet" href="style.css">', () => `<style>${css}</style>`)
   .replace(
     '<script type="module" src="main.js"></script>',
-    () => `<!-- ${license} --><script>${script}</script>`,
+    () => `<!-- ${license}\n${threeLicense} --><script>${script}</script>`,
   )
 mkdirSync('dist', { recursive: true })
 writeFileSync('dist/Bird-Game.html', html)

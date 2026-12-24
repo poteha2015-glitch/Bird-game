@@ -2,6 +2,8 @@ import { birds, places } from './birds.js'
 import { icon } from './icons.js'
 import { start, step, tick, biome, distance, arena, center, clamp } from './world.js'
 import { render } from './draw.js'
+import { prepareFlight } from './flight.js'
+import { altitude } from './island.js'
 
 let audio
 export function beep(hz) {
@@ -46,7 +48,21 @@ export function stopBattle() {
   dispose = null
 }
 
-function controls(input, signal, pauseGame) {
+function controls(input, signal, pauseGame, view) {
+  const changeHeight = () => {
+    view.high = !view.high
+    $('#altitude').setAttribute('aria-pressed', view.high)
+    $('#altitude span').textContent = view.high ? 'Ниже' : 'Выше'
+  }
+  $('#altitude').setAttribute('aria-pressed', 'false')
+  $('#altitude span').textContent = 'Выше'
+  const toggleMap = () => {
+    view.map = !view.map
+    $('#mapButton').classList.toggle('open', view.map)
+  }
+  $('#mapButton').classList.remove('open')
+  listen($('#altitude'), 'click', changeHeight)
+  listen($('#mapButton'), 'click', toggleMap)
   const down = new Set()
   let moveID = null,
     shootID = null,
@@ -56,22 +72,41 @@ function controls(input, signal, pauseGame) {
   }
   function reset() {
     down.clear()
+    view.turn = 0
+    view.look = 0
+    view.drag = false
+    view.auto = false
     moveID = shootID = clickID = null
     stick.firstChild.style.transform = ''
     fire.classList.remove('firing')
     Object.assign(input, { x: 0, y: 0, ax: 0, ay: 0, power: false, shoot: false, tap: false, tx: 0, ty: 0 })
   }
   function keyboard() {
-    if (moveID === null) {
-      input.x = +(down.has('KeyD') || down.has('ArrowRight')) - +(down.has('KeyA') || down.has('ArrowLeft'))
-      input.y = +(down.has('KeyS') || down.has('ArrowDown')) - +(down.has('KeyW') || down.has('ArrowUp'))
+    if (view.active) {
+      view.turn = +down.has('ArrowRight') - +down.has('ArrowLeft')
+      view.look = +down.has('ArrowUp') - +down.has('ArrowDown')
     }
-    input.shoot = down.has('Space') || shootID !== null || clickID !== null
+    if (moveID === null) {
+      input.x =
+        +(down.has('KeyD') || (!view.active && down.has('ArrowRight'))) -
+        +(down.has('KeyA') || (!view.active && down.has('ArrowLeft')))
+      input.y =
+        +(down.has('KeyS') || (!view.active && down.has('ArrowDown'))) -
+        +(down.has('KeyW') || (!view.active && down.has('ArrowUp')))
+    }
+    input.shoot = down.has('Space') || shootID !== null || (clickID !== null && !view.drag)
+    view.auto = down.has('Space') || shootID !== null
     if (down.has('Space')) input.ax = input.ay = 0
   }
   listen(window, 'keydown', (e) => {
     if ($('dialog').open) return
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault()
+    if (e.code === 'KeyF' && !e.repeat && view.active) changeHeight()
+    if (e.code === 'KeyM' && !e.repeat && view.active) toggleMap()
+    if (e.code === 'Escape' && view.map) {
+      toggleMap()
+      return
+    }
     if (e.code === 'Escape' && !e.repeat) {
       pauseGame()
       return
@@ -116,6 +151,13 @@ function controls(input, signal, pauseGame) {
       input.ax = d < r * 0.57 ? 0 : x
       input.ay = d < r * 0.57 ? 0 : y
     } else if (e.pointerId === clickID) {
+      if (view.active) {
+        view.yaw += (e.clientX - view.prevX) * 0.006
+        view.pitch = clamp(view.pitch - (e.clientY - view.prevY) * 0.004, -1.2, 1.08)
+        view.prevX = e.clientX
+        view.prevY = e.clientY
+        return
+      }
       const { x, y } = dir(canvas, e)
       input.ax = x
       input.ay = y
@@ -143,11 +185,14 @@ function controls(input, signal, pauseGame) {
       return
     }
     if (clickID !== null) return
+    view.drag = view.active && e.pointerType !== 'mouse'
+    view.prevX = e.clientX
+    view.prevY = e.clientY
     clickID = e.pointerId
     canvas.setPointerCapture(clickID)
     move(e)
     keyboard()
-    queueShot()
+    if (!view.drag) queueShot()
   })
   listen(window, 'pointermove', move)
   function release(e) {
@@ -157,7 +202,10 @@ function controls(input, signal, pauseGame) {
     }
     if (shootID === e.pointerId || clickID === e.pointerId) {
       if (shootID === e.pointerId) shootID = null
-      if (clickID === e.pointerId) clickID = null
+      if (clickID === e.pointerId) {
+        clickID = null
+        view.drag = false
+      }
       input.ax = input.ay = 0
       fire.classList.remove('firing')
     }
@@ -169,8 +217,70 @@ function controls(input, signal, pauseGame) {
   return reset
 }
 
+// Movement is relative to the camera. Manual shots follow the reticle.
+export function flightInput(view, buttons, state, id, dt) {
+  if (!view.active) return buttons
+  const p = state?.units[id]
+  if (!view.ready && p) {
+    view.yaw = Math.atan2(center.y - p.y, center.x - p.x)
+    view.ready = true
+  }
+  const old = view.yaw
+  view.yaw += ((view.turn || 0) * 2.65 + buttons.ax * 2.7) * dt
+  view.pitch = clamp(view.pitch + ((view.look || 0) * 1.5 - buttons.ay * 1.6) * dt, -1.22, 1.08)
+  let yaw = view.yaw,
+    pitch = view.pitch
+  if (p && view.auto && !buttons.ax && !buttons.ay) {
+    let target,
+      score = Infinity
+    for (const enemy of state.units) {
+      if (enemy === p || enemy.hp <= 0) continue
+      const d = distance(enemy, p)
+      const off = Math.atan2(enemy.y - p.y, enemy.x - p.x) - view.yaw
+      const value = d + (1 - Math.cos(off)) * 107
+      if (d < Math.max(birds[p.bird].range + 90, 550) && value < score) {
+        target = enemy
+        score = value
+      }
+    }
+    if (target) {
+      yaw = Math.atan2(target.y - p.y, target.x - p.x)
+      pitch = Math.atan2(altitude(target) - altitude(p), distance(target, p))
+      const delta = yaw - view.yaw,
+        blend = 1 - Math.exp(-11 * dt)
+      view.yaw += Math.atan2(Math.sin(delta), Math.cos(delta)) * blend
+      view.pitch += (pitch - view.pitch) * blend
+    }
+  }
+  view.bank +=
+    (clamp(-buttons.x * 0.042 - (view.yaw - old) * 0.38, -0.11, 0.11) - view.bank) * (1 - Math.exp(-8 * dt))
+  const c = Math.cos(view.yaw),
+    s = Math.sin(view.yaw)
+  const ax = Math.cos(yaw),
+    ay = Math.sin(yaw)
+  return {
+    ...buttons,
+    ax,
+    ay,
+    tx: ax,
+    ty: ay,
+    pitch,
+    high: view.high,
+    x: -buttons.y * c - buttons.x * s,
+    y: buttons.x * c - buttons.y * s,
+  }
+}
+
 export function runBattle({ selected, place, net, id, sound, onPause, onEnd }) {
   stopBattle()
+  const engine = prepareFlight()
+  const view = { active: !!engine, bank: 0, yaw: 0, pitch: -0.201, high: false, map: false }
+  $('#scene').hidden = !engine
+  $('#mapButton').hidden = !engine
+  $('#battle').classList.toggle('flight', !!engine)
+  $('.keys').textContent = engine
+    ? 'WASD · Полёт    Стрелки · Обзор    F · Высота    Пробел · Атака    E · Сила'
+    : 'WASD · Полёт    Пробел · Атака    E · Сила'
   const abort = new AbortController(),
     input = {},
     cam = { x: 0, y: 0 }
@@ -234,7 +344,7 @@ export function runBattle({ selected, place, net, id, sound, onPause, onEnd }) {
       last = performance.now()
     })
   }
-  const reset = controls(input, abort.signal, pauseGame)
+  const reset = controls(input, abort.signal, pauseGame, view)
   document.addEventListener(
     'visibilitychange',
     () => {
@@ -272,11 +382,17 @@ export function runBattle({ selected, place, net, id, sound, onPause, onEnd }) {
     $('#hud').classList.toggle('intro', touch && state.time < 2.5)
     power.classList.toggle('charging', me.cd > 0)
     cooldown.textContent = me.cd > 0 ? Math.ceil(me.cd) : ''
-    if (!watching && me.hp > 0 && (input.shoot || input.tap) && now - lastFire > 290 && state.time >= 0) {
+    if (
+      !watching &&
+      me.hp > 0 &&
+      (input.shoot || input.tap) &&
+      now - lastFire > birds[me.bird].interval * 1000 - 15 &&
+      state.time >= 0
+    ) {
       sound(255)
       lastFire = now
     }
-    $('#attacks').hidden = stick.hidden = watching
+    $('#altitude').hidden = $('#attacks').hidden = stick.hidden = watching
   }
   function finish(me, winner, spectate) {
     menuOpen = false
@@ -285,12 +401,13 @@ export function runBattle({ selected, place, net, id, sound, onPause, onEnd }) {
     onEnd(me, winner, spectate)
   }
   function loop(now) {
-    const dt = clamp((now - last) * 0.001, 0, 0.1)
+    const dt = clamp((now - last) * 0.001, 0, 0.32)
     last = now
     frameID = requestAnimationFrame(loop)
     if (paused) return
+    const commands = flightInput(view, input, state, id, dt)
     if (net && now >= nextSend) {
-      net.send({ type: 'input', ...input })
+      net.send({ type: 'input', ...commands })
       input.power = false
       input.tap = false
       nextSend = now + 40
@@ -299,7 +416,9 @@ export function runBattle({ selected, place, net, id, sound, onPause, onEnd }) {
     if (!net) {
       elapsed += dt
       while (elapsed >= tick) {
-        step(local, [input])
+        step(local, [commands])
+        input.power = false
+        input.tap = false
         elapsed -= tick
       }
       effects(state.fx)
@@ -334,6 +453,7 @@ export function runBattle({ selected, place, net, id, sound, onPause, onEnd }) {
           ...u,
           x: u.x * f + previous.units[i].x * (1 - f),
           y: u.y * f + previous.units[i].y * (1 - f),
+          lift: u.lift * f + previous.units[i].lift * (1 - f),
         })),
       }
     } else displayed = state
@@ -347,7 +467,8 @@ export function runBattle({ selected, place, net, id, sound, onPause, onEnd }) {
     updateHUD(me, now)
     fx = fx.filter((e) => (e.age += dt) < e.duration)
     const aim = input.ax || input.ay ? Math.atan2(input.ay, input.ax) : null
-    render(canvas, displayed, me, cam, fx, now / 1000, aim, touch, watching)
+    if (engine) engine.draw(canvas, displayed, me, view, fx, now / 1000, touch, watching)
+    else render(canvas, displayed, me, cam, fx, now / 1000, aim, touch, watching)
     if (state.end) cancelAnimationFrame(frameID)
   }
   frameID = requestAnimationFrame(loop)

@@ -20,6 +20,13 @@ async function serve(req, res) {
   try {
     let path = new URL(req.url, 'http://localhost').pathname
     if (path === '/') path = '/index.html'
+    if (path === '/three.js' || path === '/three.core.min.js') {
+      const module = path === '/three.js' ? 'three.module.min.js' : 'three.core.min.js'
+      const file = await readFile(new URL('./node_modules/three/build/' + module, import.meta.url))
+      res.writeHead(200, { 'Content-Type': types.js })
+      res.end(file)
+      return
+    }
     const type = types[path.split('.').at(-1)]
     if (!/^\/(?:art\/|fonts\/)?[a-zA-Z0-9-]+\.[a-z0-9]+$/.test(path) || !type) throw Error()
     const file = await readFile(new URL('./public' + path, import.meta.url))
@@ -91,6 +98,8 @@ function onMessage(client, m, rooms) {
       x: axis(m.x),
       y: axis(m.y),
       ax: axis(m.ax),
+      high: m.high === true,
+      pitch: Number.isFinite(m.pitch) ? Math.max(-1.22, Math.min(1.22, m.pitch)) : undefined,
       ay: axis(m.ay),
       shoot: m.shoot === true,
       tap: m.tap === true || !!room.inputs[i]?.tap,
@@ -113,6 +122,9 @@ function snapshot(world) {
     y: round(p.y),
     hp: Math.ceil(p.hp),
     angle: round(p.angle),
+    lift: p.lift,
+    moving: !!p.moving,
+    pitch: round(p.pitch),
     cd: round(p.cd),
     kills: p.kills,
     rank: p.rank,
@@ -129,14 +141,21 @@ function snapshot(world) {
     rapid: p.rapid > 0,
     haste: p.haste > 0,
   }))
-  const shots = world.shots.map((q) => ({
-    x: round(q.x),
-    y: round(q.y),
-    id: q.id,
-    owner: q.owner,
-    a: round(q.a),
-    style: q.style,
-  }))
+  const shots = world.shots
+    .filter((q) => !(q.delay > 0))
+    .map((q) => ({
+      x: round(q.x),
+      y: round(q.y),
+      id: q.id,
+      owner: q.owner,
+      h: round(q.h),
+      a: round(q.a),
+      style: q.style,
+      kind: q.kind,
+      vy: q.vy,
+      speed: q.speed,
+      width: q.width,
+    }))
   return JSON.stringify({ ...world, units, shots })
 }
 export function gameServer() {

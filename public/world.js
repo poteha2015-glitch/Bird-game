@@ -1,20 +1,18 @@
 import { birds, limit } from './birds.js'
 
-export const size = 3600,
-  mid = size / 2,
-  arena = 485,
-  tick = 1 / 30
+import { size, mid, arena, biome, altitude, height, ground, coverHeight, landmarks } from './island.js'
+export { size, mid, arena, biome }
+export const tick = 1 / 30
 export const clamp = (x, min, max) => Math.max(min, Math.min(max, x))
 export const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
 export const center = { x: mid, y: mid }
-export const biome = (x, y) => (x >= mid ? 1 : 0) + (y >= mid ? 2 : 0)
 export function rng(seed) {
   return () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296
 }
 
 const seed = rng(2412)
-export const rocks = []
-for (let i = 0; i < 465; i++) {
+export const rocks = [...landmarks]
+for (let i = 0; i < 1260; i++) {
   const x = 70 + seed() * (size - 140),
     y = 70 + seed() * (size - 140)
   const kind = [
@@ -23,26 +21,31 @@ for (let i = 0; i < 465; i++) {
     [2, 2, 4],
     [7, 8, 7],
   ][biome(x, y)]
-  const type = kind[Math.floor(seed() * kind.length)]
-  const r = 30 + seed() * 23
+  let type = kind[Math.floor(seed() * kind.length)]
+  if (height(x, y) < 2) {
+    if (height(x, y) < -25 || seed() < 0.36) continue
+    type = 5
+  }
+  const r = 27 + seed() * 22
   const p = { x, y, r, type }
-  if (distance(p, center) > arena + r + 85 && rocks.every((t) => distance(p, t) > t.r + r + 84))
+  if (distance(p, center) > arena + r + 85 && rocks.every((t) => distance(p, t) > t.r + r + 72))
     rocks.push(p)
 }
 
 // Keep the most common player spawn in each region clear of foliage.
 for (let i = rocks.length - 1; i >= 0; i--) {
   const { x, y } = rocks[i]
-  if (Math.hypot(Math.abs(x - mid) - 682, Math.abs(y - mid) - 682) < 125) rocks.splice(i, 1)
+  if (Math.hypot(Math.abs(x - mid) - 682, Math.abs(y - mid) - 682) < 154) rocks.splice(i, 1)
 }
 
-function move(p, dx, dy) {
+function move(p, dx, dy, spawn = false) {
   p.x += dx
   p.y += dy
   const radius = p.tiny > 0 ? 13 : 24
   for (const q of rocks) {
     if (Math.abs(q.x - p.x) > q.r + radius || Math.abs(q.y - p.y) > q.r + radius) continue
     const d = distance(p, q)
+    if (!spawn && altitude(p) > ground(q.x, q.y) + coverHeight(q) + 12) continue
     if (d < q.r + radius) {
       const a = Math.atan2(p.y - q.y, p.x - q.x)
       p.x = q.x + Math.cos(a) * (q.r + radius)
@@ -88,6 +91,8 @@ export function start(players, random = Math.random) {
       kills: 0,
       rank: 0,
       angle: a + Math.PI,
+      lift: 0,
+      pitch: 0,
       cd: 0,
       fire: 0,
       hurt: 0,
@@ -105,7 +110,7 @@ export function start(players, random = Math.random) {
       level: 0,
       flash: 0,
     }
-    move(p, 0, 0)
+    move(p, 0, 0, true)
     s.units.push(p)
   }
   for (let i = 0; i < 42; i++) {
@@ -117,7 +122,15 @@ export function start(players, random = Math.random) {
 }
 
 function effect(s, p, type, value, from) {
-  s.fx.push({ type, x: p.x, y: p.y, value, from: from && { x: from.x, y: from.y }, id: p.id })
+  s.fx.push({
+    type,
+    x: p.x,
+    y: p.y,
+    h: p.h ?? altitude(p),
+    value,
+    from: from && { x: from.x, y: from.y, h: altitude(from) },
+    id: p.id,
+  })
 }
 function heal(s, p, n) {
   const added = Math.min(birds[p.bird].hp - p.hp, n)
@@ -163,8 +176,10 @@ function shoot(s, p, a, damage, speed = 675, range = 570, style = 'basic', track
     x: p.x,
     y: p.y,
     owner: p.id,
+    h: altitude(p),
+    vy: Math.sin(p.pitch) * speed,
     a,
-    speed,
+    speed: Math.cos(p.pitch) * speed,
     ttl: range / speed,
     damage,
     style,
@@ -371,33 +386,195 @@ function updateFields(s) {
   })
 }
 
+export function basic(s, p, angle) {
+  const k = p.bird,
+    b = birds[k]
+  p.combo = ((p.combo || 0) + 1) % 3
+  const shot = (offset = 0, mod = {}) => {
+    shoot(s, p, angle + offset, b.damage, b.velocity, b.range, 'shot')
+    const q = s.shots.at(-1)
+    Object.assign(q, { kind: k, base: q.a, age: 0 }, mod)
+    return q
+  }
+  const spread = (n, step) => {
+    for (let i = 0; i < n; i++) shot((i - (n - 1) / 2) * step)
+  }
+  switch (k) {
+    case 2:
+      for (const side of [-1, 1]) {
+        const q = shot(-side * 0.045)
+        q.x -= Math.sin(angle) * side * 18
+        q.y += Math.cos(angle) * side * 18
+      }
+      break
+    case 3:
+      spread(3, 0.105)
+      break
+    case 5:
+      shot(0, { pierce: true })
+      break
+    case 6:
+    case 29: {
+      const count = k === 6 ? 3 : 4
+      for (let j = 0; j < count; j++) shot(0, { spin: (Math.PI * 2 * j) / count })
+      break
+    }
+    case 10:
+      spread(5, 0.16)
+      break
+    case 12: {
+      const lock = nearby(s, p, b.range).find(
+        (t) => Math.cos(angle - Math.atan2(t.y - p.y, t.x - p.x)) > 0.75,
+      )
+      shot(0, { track: lock?.id })
+      break
+    }
+    case 13:
+      shot(0, { width: 45 })
+      break
+    case 14:
+      shot(0, { pierce: true })
+      break
+    case 15:
+      spread(2, 0.13)
+      break
+    case 18:
+    case 26:
+      for (let j = 0; j < (k === 18 ? 3 : 2); j++) shot(0, { delay: j * 0.095 })
+      break
+    case 19:
+      spread(7, 0.158)
+      break
+    case 20:
+      shot(0, { damage: b.damage * (p.combo ? 1 : 2), width: p.combo ? 2 : 23 })
+      break
+    case 21:
+      shot(0, { wave: 1 })
+      shot(0, { wave: -1 })
+      break
+    case 27:
+      shot((p.combo - 1) * 0.067)
+      break
+    case 28:
+      shot(0, { pierce: true })
+      break
+    default:
+      shot()
+  }
+}
+function impact(s, q, p, target) {
+  const k = q.kind
+  if (k === 9 || k === 17) {
+    effect(s, q, 'cast', p.bird)
+    for (const t of nearby(s, p, 900))
+      if (t !== target && Math.hypot(distance(q, t), q.h - altitude(t)) < (k === 9 ? 140 : 106))
+        damage(s, t, q.damage * 0.7, p)
+  }
+  if (!target) return
+  const hit = damage(s, target, q.damage * (k === 24 ? 1 + q.age * 1.6 : 1), p)
+  if (hit > 0) {
+    if (k === 1 || k === 15) target.slow = k === 1 ? 0.6 : 0.38
+    if (k === 0 || k === 8) {
+      target.dot = k === 0 ? 1 : 2
+      target.burn = p.id
+    }
+    if (k === 7) push(target, p, 52)
+    if (k === 25) heal(s, p, hit * 0.27)
+    if (k === 4) {
+      const another = nearby(s, target, 230).find((u) => u !== p)
+      if (another) {
+        effect(s, another, 'arc', k, target)
+        damage(s, another, 9, p)
+      }
+    }
+  }
+}
+
 function updateShots(s) {
+  const splits = []
   s.shots = s.shots.filter((q) => {
     const p = s.units[q.owner],
-      target = s.units[q.track]
+      target = s.units[q.track],
+      k = q.kind
+    if (q.delay > 0) {
+      q.delay -= tick
+      q.x = p.x
+      q.y = p.y
+      q.h = altitude(p)
+      return p.hp > 0
+    }
+    q.age = (q.age || 0) + tick
+    if (q.spin !== undefined) {
+      q.a = q.base + 0.22 * Math.sin(q.age * 19 + q.spin)
+      q.h += tick * 135 * Math.cos(q.age * 19 + q.spin)
+    }
+    if (q.wave) q.a = q.base + q.wave * 0.36 * Math.cos(q.age * 11)
+    if (k === 14) q.width = q.age * 36
+    if (k === 22) {
+      q.speed *= 1.029
+      q.vy *= 1.029
+      if (q.age > 0.91) return false
+    }
+    if (k === 23 && q.age >= 0.3) {
+      for (const da of [-0.135, 0, 0.135])
+        splits.push({ ...q, kind: undefined, a: q.a + da, speed: q.speed * 1.33, id: s.next++ })
+      effect(s, q, 'spark', k)
+      return false
+    }
+    if (k === 28 && q.age > 0.49) {
+      if (!q.back) {
+        q.back = true
+        q.hit = []
+      }
+      q.a = Math.atan2(p.y - q.y, p.x - q.x)
+      q.vy = ((altitude(p) - q.h) * q.speed) / Math.max(28, distance(q, p))
+    }
     if (target?.hp > 0) {
       const d = Math.atan2(target.y - q.y, target.x - q.x) - q.a
-      q.a += clamp(Math.atan2(Math.sin(d), Math.cos(d)), -0.12, 0.12)
+      const turn = k === 12 ? 0.053 : 0.12
+      q.a += clamp(Math.atan2(Math.sin(d), Math.cos(d)), -turn, turn)
+      q.vy = clamp(((altitude(target) - q.h) * q.speed) / Math.max(1, distance(target, q)), -480, 480)
     }
-    q.x += Math.cos(q.a) * q.speed * tick
-    q.y += Math.sin(q.a) * q.speed * tick
+    const dx = Math.cos(q.a) * q.speed * tick,
+      dy = Math.sin(q.a) * q.speed * tick
+    q.x += dx
+    q.y += dy
+    q.h += q.vy * tick
     q.ttl -= tick
-    if (q.ttl <= 0 || q.x < 0 || q.y < 0 || q.y > size || q.x > size) return false
-    if (q.style !== 'lance' && rocks.some((r) => Math.abs(r.x - q.x) < r.r && distance(r, q) < r.r)) {
+    if (q.ttl <= 0 || q.x < 0 || q.y < 0 || q.x > size || q.y > size) return false
+    const wall =
+      q.style !== 'lance' &&
+      rocks.find(
+        (r) => Math.abs(r.x - q.x) < r.r && distance(r, q) < r.r && q.h < ground(r.x, r.y) + coverHeight(r),
+      )
+    if (wall || q.h <= ground(q.x, q.y)) {
       effect(s, q, 'spark', p.bird)
+      if (k === 16 && !q.bounced) {
+        q.bounced = true
+        q.x -= dx
+        q.y -= dy
+        if (wall) q.a = 2 * Math.atan2(q.y - wall.y, q.x - wall.x) - q.a + Math.PI
+        else {
+          q.h = ground(q.x, q.y) + 5
+          q.vy = Math.abs(q.vy) + 32
+        }
+        return true
+      }
+      impact(s, q, p, null)
       return false
     }
     for (const t of s.units) {
       if (t === p || t.hp <= 0 || q.hit?.includes(t.id)) continue
-      if (distance(q, t) < (t.tiny > 0 ? 21 : 37)) {
-        damage(s, t, q.damage, p)
+      if (Math.hypot(distance(q, t), q.h - altitude(t)) < (t.tiny > 0 ? 23 : 38) + (q.width || 0)) {
+        impact(s, q, p, t)
         effect(s, q, 'spark', p.bird)
-        if (q.style !== 'lance') return false
+        if (q.style !== 'lance' && !q.pierce) return false
         ;(q.hit ??= []).push(t.id)
       }
     }
     return true
   })
+  s.shots.push(...splits)
 }
 
 function ai(s, p, target) {
@@ -431,7 +608,8 @@ function ai(s, p, target) {
     y: Math.sin(direction) * 0.77,
     ax: Math.cos(aim),
     ay: Math.sin(aim),
-    shoot: t > 1.5 && dist < 525,
+    high: Math.sin(t * 0.38 + p.drift) > 0.65 || (!!target && target.lift > 0.7),
+    shoot: t > 1.5 && dist < birds[p.bird].range * 0.92,
     power: use,
   }
 }
@@ -458,6 +636,12 @@ export function step(s, inputs) {
   for (const p of s.units) {
     if (p.hp <= 0) continue
     for (const key of countdowns) if (p[key] > 0) p[key] = Math.max(0, p[key] - tick)
+    if (p.dot > 0) {
+      const owner = s.units[p.burn]
+      p.dot -= tick
+      damage(s, p, (owner.bird === 0 ? 6 : 9) * tick, owner)
+      if (p.hp <= 0) continue
+    }
     const b = birds[p.bird]
     const target = nearby(s, p, 900)[0]
     const input = p.bot ? ai(s, p, target) : inputs[p.id] || {}
@@ -466,15 +650,24 @@ export function step(s, inputs) {
       (b.speed * tick * (p.haste > 0 ? 1.85 : p.tiny > 0 ? 1.38 : p.slow > 0 ? 0.4 : 1)) /
       Math.max(1, Math.hypot(x, y))
     if (p.stun <= 0) {
-      if (p.root <= 0) move(p, x * scale, y * scale)
+      if (p.root <= 0) {
+        p.lift = clamp(p.lift + (input.high ? 1 : -1) * tick * 1.12, 0, 1)
+        move(p, x * scale, y * scale)
+      }
+      p.pitch = Number.isFinite(input.pitch)
+        ? clamp(input.pitch, -1.22, 1.22)
+        : target
+          ? Math.atan2(altitude(target) - altitude(p), distance(target, p))
+          : 0
       if (ax || ay) p.angle = Math.atan2(ay, ax)
       else if (target && distance(target, p) < 650) p.angle = Math.atan2(target.y - p.y, target.x - p.x)
       else if (x || y) p.angle = Math.atan2(y, x)
       if (power) cast(s, p, p.angle)
       if ((firing || input.tap) && p.fire <= 0) {
-        const angle = input.tap && (input.tx || input.ty) ? Math.atan2(input.ty, input.tx) : p.angle
-        shoot(s, p, angle, b.damage)
-        p.fire = (p.bot ? 0.67 : 0.31) * (p.rapid > 0 ? 0.33 : 1)
+        const angle =
+          input.tap && (input.tx || input.ty) ? Math.atan2(input.ty ?? 0, input.tx ?? 0) : p.angle
+        basic(s, p, angle)
+        p.fire = b.interval * (p.bot ? 1.8 : 1) * (p.rapid > 0 ? 0.33 : 1)
       }
     }
     input.power = false
@@ -495,7 +688,7 @@ export function step(s, inputs) {
     for (const q of s.units) {
       if (q.hp <= 0 || q.id >= p.id) continue
       const d = distance(p, q)
-      if (d < 49) {
+      if (d < 49 && Math.abs(altitude(q) - altitude(p)) < 40) {
         push(p, q, (49 - d) / 2)
         push(q, p, (49 - d) / 2)
       }

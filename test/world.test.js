@@ -2,7 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { birds, limit } from '../public/birds.js'
-import { start, step, cast, distance, center, arena, rocks, biome, rng } from '../public/world.js'
+import { altitude, height, plaza, landmarks } from '../public/island.js'
+import { start, step, basic, cast, distance, center, arena, rocks, biome, rng } from '../public/world.js'
 
 test('Four starting regions share a completely open central arena', () => {
   assert(rocks.length > 100)
@@ -84,9 +85,73 @@ test('Basic attacks and armor change health, without friendly self-damage', () =
   const fire = [{ shoot: true }, {}]
   for (let i = 0; i < 8; i++) step(w, fire)
   assert.equal(a.hp, birds[0].hp)
-  assert.equal(b.hp, birds[1].hp - birds[0].damage)
-  const hp = b.hp
+  assert.ok(b.hp < birds[1].hp - birds[0].damage && b.dot > 0)
   fire[1].power = true
-  for (let i = 0; i < 60; i++) step(w, fire)
+  step(w, fire)
+  assert.ok(b.shield > 0)
+  const hp = b.hp
+  for (let i = 0; i < 59; i++) step(w, fire)
   assert.equal(b.hp, hp)
+})
+
+test('The 30 species have distinct names and distinct basic shots', () => {
+  const signatures = new Set()
+  assert.equal(new Set(birds.map((b) => b.name)).size, 30)
+  assert.equal(new Set(birds.map((b) => b.attack)).size, 30)
+  for (const bird of birds) {
+    const game = start(
+      [
+        { bird: bird.id, place: 0 },
+        { bird: 1, place: 0 },
+      ],
+      rng(12),
+    )
+    game.units.length = 2
+    game.items = []
+    const [p, t] = game.units
+    Object.assign(p, center)
+    Object.assign(t, { ...center, x: center.x + 117 })
+    game.time = 1
+    basic(game, p, 0)
+    assert(game.shots.length > 0)
+    signatures.add(
+      JSON.stringify(
+        game.shots.map((q) => [q.x, q.y, q.a, q.speed, q.ttl, q.damage, q.width, q.spin, q.delay, q.wave]),
+      ),
+    )
+    for (let i = 0; i < 34; i++) step(game, [])
+    assert(t.hp < birds[1].hp, bird.name)
+  }
+  assert.equal(signatures.size, 30)
+})
+test('Lift dodges horizontal fire and an upward shot hits the flying target', () => {
+  const game = start(
+    [
+      { bird: 0, place: 0 },
+      { bird: 1, place: 0 },
+    ],
+    rng(14),
+  )
+  game.units.length = 2
+  const [p, t] = game.units
+  Object.assign(p, center)
+  Object.assign(t, { ...center, x: center.x + 235 })
+  game.time = 1
+  const fly = [{ pitch: 0 }, { high: true }]
+  for (let i = 0; i < 30; i++) step(game, fly)
+  assert.equal(altitude(t) - altitude(p), 125)
+  basic(game, p, 0)
+  for (let i = 0; i < 30; i++) step(game, fly)
+  assert.equal(t.hp, birds[1].hp)
+  step(game, [{ tap: true, tx: 1, ty: 0, pitch: Math.atan2(125, 235) }, { high: true }])
+  for (let i = 0; i < 12; i++) step(game, fly)
+  assert(t.hp < birds[1].hp)
+})
+test('Flat plaza, mountains, sea and four landmarks share the same height field', () => {
+  for (let a = 0; a < 6.28; a += 0.1)
+    assert(Math.abs(height(center.x + Math.cos(a) * arena, center.y + Math.sin(a) * arena) - plaza) < 0.01)
+  assert(height(820, 2650) > 240)
+  assert(height(0, 0) < 0)
+  assert.equal(landmarks.length, 4)
+  assert(landmarks.every((r) => rocks.includes(r)))
 })
