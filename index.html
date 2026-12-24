@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no"
+    />
+    <meta name="theme-color" content="#17253b" />
+    <title>Bird Game • Кража яиц</title>
+    <link rel="icon" href="/mark.svg" />
+  </head>
+  <body>
+    <canvas id="sky"></canvas>
+    <main id="lobby">
+      <header>
+        <button id="profile" data-do="profile"></button>
+        <div class="wallet">
+          <button id="coins" data-do="items"></button><button id="online" data-do="online"></button
+          ><button id="settings" data-do="settings" aria-label="Настройки"></button>
+        </div>
+      </header>
+      <div id="dock">
+        <button id="play" data-do="play">Играть</button>
+        <nav></nav>
+      </div>
+    </main>
+    <section id="flight" hidden>
+      <div id="tags"></div>
+      <div id="hud"></div>
+      <div id="touch">
+        <div id="pad"><div id="stick"></div></div>
+        <div id="actions"></div>
+      </div>
+    </section>
+    <section id="overlay" hidden></section>
+    <div id="toast" hidden></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

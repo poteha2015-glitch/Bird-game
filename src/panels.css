@@ -1,0 +1,467 @@
+.collection {
+  gap: 16px;
+}
+.collection .stack {
+  gap: 9px;
+}
+.collection .xp-bar {
+  height: 11px;
+  width: 100%;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #0c1a2c;
+  box-shadow:
+    0 1px #fff2,
+    inset 0 1px 5px #0006;
+}
+.collection .xp-bar b {
+  display: block;
+  height: 100%;
+  background: linear-gradient(#99ffda, #38cfae);
+  border-radius: 8px;
+}
+.collection .rank-medal {
+  display: grid;
+  place-items: center;
+  position: relative;
+  flex: none;
+  width: 1em;
+  height: 1.08em;
+  font-size: 60px;
+  background: linear-gradient(140deg, #fff8c5, #ffc267 46%, #d87b28 85%);
+  clip-path: polygon(50% 0, 97% 19%, 92% 70%, 50% 100%, 8% 70%, 3% 19%);
+  color: var(--metal);
+}
+.rank-medal:before,
+.rank-medal:after {
+  content: '';
+  position: absolute;
+  inset: 5%;
+  clip-path: inherit;
+  background: linear-gradient(150deg, var(--metal), #192d47 93%);
+}
+.rank-medal:after {
+  inset: 10%;
+  background: linear-gradient(150deg, #2c4667b0, #111d37);
+}
+.rank-medal svg {
+  position: relative;
+  z-index: 1;
+  width: 0.54em;
+  height: 0.54em;
+  fill: currentColor;
+  fill-opacity: 0.24;
+  filter: drop-shadow(0 3px 1px #0e162a77);
+}
+.keeper,
+.rank-head,
+.gift-head {
+  gap: clamp(16px, 4vw, 36px);
+  padding: clamp(12px, 3vw, 26px);
+}
+.rank-head,
+.gift-head,
+.study {
+  background:
+    radial-gradient(ellipse at 10% 110%, #4882a25c, transparent 58%),
+    linear-gradient(135deg, #40597561, #ffffff05);
+}
+.keeper > .rank-medal,
+.rank-head > .rank-medal {
+  font-size: clamp(64px, 12vw, 116px);
+}
+.keeper .stack,
+.rank-head .stack,
+.gift-head .stack {
+  flex: 1;
+  min-width: 0;
+}
+.keeper input {
+  user-select: text;
+  -webkit-user-select: text;
+}
+.keeper-stats,
+.rank-list,
+.parcel-options,
+.closet {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.keeper-stats button {
+  justify-content: flex-start;
+  padding: 12px 16px;
+}
+.keeper-stats button > svg,
+.keeper-stats .rank-medal {
+  color: var(--gold);
+  font-size: 28px;
+}
+.keeper-stats small {
+  display: block;
+  text-align: left;
+}
+.rank-list {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 5px;
+}
+.rank-list > div {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  text-align: center;
+  padding: 11px 2px;
+  gap: 6px;
+  border: 1px solid transparent;
+  border-radius: 16px;
+  font-size: 14px;
+}
+.rank-list .chosen {
+  border-color: var(--gold);
+}
+.rank-list .rank-medal {
+  font-size: clamp(45px, 6vw, 65px);
+}
+.gift-head > svg {
+  width: clamp(56px, 8vw, 95px);
+  height: auto;
+  color: #ffae8f;
+  fill: #ff81772c;
+  transform: rotate(-8deg);
+}
+.parcel-options {
+  grid-template-columns: 1fr 1fr;
+}
+.parcel-options strong {
+  color: var(--mint);
+}
+.parcel-list {
+  display: grid;
+  gap: 4px;
+}
+.parcel-list .tile {
+  padding: 7px 14px;
+  min-height: 51px;
+}
+.parcel-list img {
+  width: 43px;
+}
+.item-pic {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 50%;
+  background: #0002;
+  border: 1px solid #fff2;
+}
+.item-pic svg {
+  width: 29px;
+  height: 29px;
+  fill: currentColor;
+  fill-opacity: 0.24;
+}
+.closet .tile .row {
+  flex: 1;
+  gap: 8px;
+}
+.closet button {
+  padding: 9px;
+}
+.gallery {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+.gallery button {
+  min-width: 0;
+  gap: 0;
+  flex-direction: column;
+  position: relative;
+  padding: 0 3px 8px;
+  isolation: isolate;
+}
+.gallery button:hover img {
+  transform: translateY(-3px);
+}
+.gallery img {
+  width: 100%;
+  max-width: 122px;
+  aspect-ratio: 1;
+  object-fit: contain;
+  filter: drop-shadow(0 4px 4px #0e162a80);
+  transition: transform 0.2s;
+}
+.gallery button > svg {
+  position: absolute;
+  right: 4%;
+  top: 6%;
+  color: var(--gold);
+  background: #142037e0;
+  border-radius: 50%;
+  padding: 3px;
+  width: 1.6em;
+  height: 1.6em;
+}
+.gallery .chosen {
+  color: var(--gold);
+}
+.study {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 1fr 34%;
+  position: relative;
+  padding: 10px 24px;
+  background:
+    radial-gradient(ellipse at 90% 130%, #9cb66e4d, transparent 64%),
+    linear-gradient(115deg, #40597561, #ffffff03);
+}
+.study > img {
+  width: 100%;
+  max-height: 206px;
+  object-fit: contain;
+  filter: drop-shadow(0 8px 7px #16172f7a);
+}
+.study > .stack {
+  align-items: flex-start;
+  padding: 10px 0;
+}
+.study .row {
+  flex-wrap: wrap;
+  gap: 3px 14px;
+}
+.choices {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 8px;
+  align-items: center;
+}
+.choices button {
+  padding: 6px;
+  min-height: 40px;
+}
+.choices .chosen {
+  color: var(--gold);
+}
+.bough {
+  position: relative;
+  display: grid;
+  gap: 8px;
+  isolation: isolate;
+}
+.bough:before {
+  content: '';
+  position: absolute;
+  left: calc(50% - 6px);
+  top: 3%;
+  bottom: 3%;
+  width: 12px;
+  border-radius: 8px;
+  background: linear-gradient(90deg, #764932, #cc8961 68%, #895438);
+  transform: rotate(-1deg);
+  z-index: -1;
+}
+.twig {
+  width: 50%;
+  padding-right: 36px;
+  position: relative;
+}
+.twig:nth-child(even) {
+  margin-left: 50%;
+  padding: 0 0 0 36px;
+}
+.twig:before {
+  content: '';
+  width: 42px;
+  height: 7px;
+  position: absolute;
+  right: -4px;
+  top: 50%;
+  border-radius: 4px;
+  background: linear-gradient(#d39364, #83462b);
+  transform: rotate(22deg);
+  z-index: -1;
+}
+.twig:nth-child(even):before {
+  right: auto;
+  left: -4px;
+  transform: rotate(-22deg);
+}
+.twig:after {
+  content: '';
+  position: absolute;
+  right: 10px;
+  top: 23%;
+  border-radius: 100% 1px;
+  width: 14px;
+  height: 19px;
+  background: #769695;
+  transform: rotate(-20deg);
+}
+.twig:nth-child(even):after {
+  right: auto;
+  left: 11px;
+  transform: rotate(20deg);
+}
+.twig.grown:after {
+  background: #69daa1;
+}
+.twig .tile {
+  padding: 9px 13px;
+  border-radius: 18px;
+}
+.twig .row {
+  gap: 8px;
+  min-height: 40px;
+}
+.twig strong {
+  margin-left: auto;
+  white-space: nowrap;
+  color: var(--gold);
+}
+.twig .row > svg {
+  width: 28px;
+  height: 28px;
+  color: #ffae91;
+  fill: #ff8a7b36;
+}
+.twig .item-pic {
+  width: 28px;
+  height: 28px;
+  background: none;
+  border: 0;
+}
+.twig:not(.grown) .tile:not(.chosen) {
+  opacity: 0.7;
+}
+.award-pick {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 8px;
+}
+.award-pick button {
+  padding: 4px;
+  flex-direction: column;
+  gap: 0;
+  font-size: 14px;
+}
+.award-pick img {
+  width: 69px;
+}
+@media (max-width: 760px) {
+  .collection {
+    gap: 13px;
+  }
+  .bough:before {
+    left: 10px;
+    transform: none;
+  }
+  .bough .twig:nth-child(n) {
+    margin-left: 0;
+    padding: 0 0 0 42px;
+    width: 100%;
+  }
+  .bough .twig:nth-child(n):before {
+    right: auto;
+    left: 13px;
+    transform: rotate(-22deg);
+    width: 32px;
+  }
+  .bough .twig:nth-child(n):after {
+    right: auto;
+    left: 23px;
+    transform: rotate(20deg);
+  }
+  .rank-list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .keeper-stats,
+  .closet {
+    gap: 6px;
+  }
+  .keeper-stats button {
+    flex-direction: column;
+    padding: 10px 4px;
+    gap: 6px;
+  }
+  .keeper-stats small {
+    text-align: center;
+  }
+  .closet {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .closet .tile {
+    padding: 8px;
+  }
+  .gallery {
+    gap: 4px;
+  }
+  .gallery button {
+    padding: 0 0 6px;
+    font-size: clamp(10px, 2.7vw, 15px);
+    border-radius: 12px;
+  }
+  .study {
+    padding: 8px 13px;
+  }
+  .choices {
+    grid-template-columns: 0.75fr 1.15fr 0.8fr;
+    gap: 5px;
+  }
+  .choices button {
+    font-size: 13px;
+  }
+  .keeper {
+    padding: 0;
+  }
+  .keeper > .rank-medal {
+    display: none;
+  }
+  .keeper input {
+    font-size: 16px;
+  }
+  .parcel-options {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 425px) {
+  .keeper .row {
+    gap: 6px;
+  }
+  .keeper button {
+    padding: 9px;
+  }
+  .closet .tile .row {
+    flex-direction: column;
+    text-align: center;
+  }
+  .twig .tile {
+    padding: 6px 9px;
+  }
+  .rank-head > .rank-medal {
+    font-size: 48px;
+  }
+  .study {
+    grid-template-columns: 1fr 29%;
+  }
+  .study .row {
+    font-size: 12px;
+  }
+  .choices {
+    font-size: 12px;
+  }
+}
+.item-pic path {
+  fill-opacity: 1;
+}
+.rank-head strong {
+  white-space: nowrap;
+}
+@media (max-width: 365px) {
+  .collection > .spread {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+}
