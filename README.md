@@ -8,7 +8,9 @@
 
 ## Быстрая игра с ботами
 
-Скачайте **Bird-Game.html** из [релиза с обновлёнными моделями](https://github.com/poteha2015-glitch/Bird-game/releases/tag/egg-heist-v1.0.0) и откройте файл в браузере с WebGL 2. Для сетевых матчей и сохранения прогресса запустите сервер по инструкции ниже.
+Скачайте [Bird-Game.zip](https://raw.githubusercontent.com/poteha2015-glitch/Bird-game/egg-heist-v1.0.0/downloads/Bird-Game.zip), распакуйте архив и откройте **Bird-Game.html** в браузере с WebGL 2. Для сетевых матчей и сохранения прогресса запустите сервер по инструкции ниже.
+
+[Релиз](https://github.com/poteha2015-glitch/Bird-game/releases/tag/egg-heist-v1.0.0) · [Ролик с пятью моделями](https://raw.githubusercontent.com/poteha2015-glitch/Bird-game/egg-heist-v1.0.0/downloads/Bird-Game-birds.mp4)
 
 ## Локальный запуск
 
