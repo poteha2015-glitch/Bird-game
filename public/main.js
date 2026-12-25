@@ -1,7 +1,22 @@
+import {
+  loadProgress,
+  matchReward,
+  winSeeds,
+  owned,
+  canUpgrade,
+  upgrade,
+  cost,
+  claim,
+  rewardAt,
+  titleFor,
+  odds,
+  powerScale,
+} from './progress.js'
 import { birds, places, limit } from './birds.js'
 import { asset } from './asset.js'
 import { icon } from './icons.js'
 import { runBattle, stopBattle, beep } from './play.js'
+import { showcase } from './showcase.js'
 import { connect } from './network.js'
 const $ = (q) => document.querySelector(q)
 const menu = $('#menu'),
@@ -19,9 +34,11 @@ function save(k, v) {
     localStorage.setItem('bird:' + k, v)
   } catch {}
 }
+const progress = loadProgress(read('progress'))
+const persist = () => save('progress', JSON.stringify(progress))
 let selected = Number(read('chosen') ?? 1),
   place = Number(read('location') ?? 0)
-if (!birds[selected]) selected = 1
+if (!owned(progress, selected)) selected = 1
 if (!places[place]) place = 0
 let muted = read('muted') === 'true',
   room,
@@ -62,9 +79,11 @@ function help() {
     `<div class="helptext">
     <h3>Шедевр · 20 птиц</h3>
     <p>Побеждает последняя птица на карте. Лети к каменному кругу в центре. За красной границей ты теряешь здоровье.</p>
+    <h3>Путь к славе</h3><p>За первое место ты получаешь 10 семечек. Открой «Путь к славе», чтобы забрать награды. Новые птицы появляются в бесплатных ящиках. Нажми «Уровень» для улучшения за монеты и очки силы. Прогресс хранится в этом браузере.</p>
     <h3>Управление</h3>
     <p>На телефоне двигайся левым джойстиком. Проведи пальцем по небу, чтобы осмотреться. Удерживай красную кнопку для автоатаки или тяни её для прицеливания. Жёлтая кнопка включает способность.</p>
     <p>На компьютере двигайся на WASD. Стрелками поворачивай голову. Для прицельного огня зажми левую кнопку мыши и веди прицел, для автоатаки держи пробел. E или правая кнопка — способность.</p>
+    <p>Нажми «Сесть» или G над сушей, затем двигайся как обычно. Нажми «Взлететь» или G, чтобы вернуться в воздух. Над водой птица взлетает сама.</p>
     <p>F или кнопка «Выше» меняет высоту. Нажми M или коснись мини-карты, чтобы увидеть остров.</p>
     <h3>Усиления</h3><p>Золотые бонусы увеличивают урон, зелёные восстанавливают здоровье. Уйди из-под огня на 4 секунды, чтобы начать лечиться.</p>
     </div>${button('ok', 'Понятно', null, 'primary')}`,
@@ -73,6 +92,7 @@ function help() {
 }
 $('#help').onclick = help
 function remember(id) {
+  if (!owned(progress, id)) return
   selected = id
   save('chosen', id)
   modal.close()
@@ -107,59 +127,181 @@ function choose() {
   )
   $('#choose').onclick = () => remember(selected)
 }
+const resources = (coins, points) =>
+  `<span class="stock">${coins ? icon('coin') + coins : ''} ${points ? icon('power') + points : ''}</span>`
+const chest = (gold) => `<svg class="chest" viewBox="0 0 100 90" aria-hidden="true">
+<g stroke="#122347" stroke-width="4" stroke-linejoin="round"><path fill="${gold ? '#db7423' : '#5633b4'}" d="M8 32q0-18 17-18h50q17 0 17 18v41q0 8-8 8H16q-8 0-8-8Z"/>
+<path d="M6 38Q6 10 22 10h56q16 0 16 28v8H6Z" fill="${gold ? '#ffe947' : '#49c8fe'}"/>
+<path fill="none" stroke="#fff9" d="M17 25q2-9 10-9h41"/>
+<path fill="#ffc632" d="M20 10h10v70H18V28Zm50 0h10l2 18v52H70Z"/>
+<path fill="#ffdc53" d="M6 36h88v12H6z"/>
+<path fill="#ffea82" d="M35 32h30v20L50 64 35 52Z"/>
+<path d="m50 41-4 9h8Z" fill="#17284b"/></g></svg>`
+
 function collection() {
   popup(
-    'Выбери птицу',
+    'Птицы · ' + progress.unlocked.length + ' / 30',
     `<div class="collection">${birds
-      .map(
-        (b) => `
-    <button class="mini" data-p="${b.palette}" data-id="${b.id}">
-      ${img(b.id)}<b>${b.name}</b>${b.id === selected ? icon('check') : ''}
-    </button>`,
-      )
+      .map((b) => {
+        const open = owned(progress, b.id)
+        return `<button class="mini ${open ? '' : 'locked'}" data-p="${b.palette}" data-id="${b.id}">
+      ${img(b.id)}<b>${b.name}</b>${!open ? icon('lock') : b.id === selected ? icon('check') : ''}
+      <small>${open ? 'Ур. ' + progress.levels[b.id] + (canUpgrade(progress, b.id) ? ' ↑' : '') : 'В ящиках'}</small>
+    </button>`
+      })
       .join('')}</div>`,
   )
-  document.querySelectorAll('.mini').forEach(
-    (el) =>
-      (el.onclick = () => {
-        const b = birds[+el.dataset.id]
-        sound()
-        popup(
-          b.name,
-          `<div class="detail" data-p="${b.palette}">
-      ${img(b.id)}<div><h3>${b.species}</h3><section class="basic"><b>${icon('target')} ${b.attack}</b><p>${b.description}</p></section>
+  for (const el of document.querySelectorAll('.mini')) el.onclick = () => detail(+el.dataset.id)
+}
+function detail(id) {
+  const b = birds[id],
+    open = owned(progress, id),
+    lev = progress.levels[id],
+    price = cost(lev)
+  const stat = (n) => Math.round(n * powerScale(lev))
+  const damage = Math.round(b.damage * powerScale(lev) * 10) / 10
+  popup(
+    b.name,
+    `<div class="detail" data-p="${b.palette}">
+      ${img(b.id)}<div><h3>${b.species} ${open ? '· Ур. ' + lev : ''}</h3>
+      <section class="basic"><b>${icon('target')} ${b.attack}</b><p>${b.description}</p></section>
       ${ability(b)}<p>${b.info} Перезарядка — ${b.cd} с.</p>
-      <div class="stats"><span>${icon('heart')} ${b.hp}</span><span>${icon('target')} ${b.damage}</span><span>${icon('wind')} ${b.speed}</span></div></div></div>
-      <div class="actions">${button('back', 'Все птицы', 'back')}${button('confirm', 'Выбрать', 'check', 'primary')}</div>`,
-        )
-        $('#back').onclick = collection
-        $('#confirm').onclick = () => remember(b.id)
-      }),
+      <div class="stats"><span>${icon('heart')} ${stat(b.hp)}</span><span>${icon('target')} ${damage}</span><span>${icon('wind')} ${b.speed}</span></div></div></div>
+      <button class="modelButton" id="detail3d">${icon('cube')} 3D-модель</button>
+      ${
+        open
+          ? price
+            ? `<div class="training">
+        <p>Уровень ${lev + 1} · +4% к базовому здоровью и урону</p>
+        <button id="upgrade" class="blue" ${canUpgrade(progress, id) ? '' : 'disabled'}>Улучшить ${resources(price.coins, price.points)}</button>
+        <p>В наличии ${icon('coin')} ${progress.coins} &nbsp; ${icon('power')} ${progress.points}</p>
+      </div>`
+            : '<strong>Максимальный уровень</strong>'
+          : '<p>Эта птица может выпасть из ящика на «Пути к славе».</p>'
+      }
+      <div class="actions">${button('back', 'Все птицы', 'back')}${open ? button('confirm', 'Выбрать', 'check', 'primary') : button('toPath', 'Путь к славе', 'cup', 'primary')}</div>`,
   )
+  $('#detail3d').onclick = () => showcase(id, popup, remember, progress)
+  $('#back').onclick = collection
+  if ($('#confirm')) $('#confirm').onclick = () => remember(id)
+  if ($('#toPath')) $('#toPath').onclick = path
+  if ($('#upgrade'))
+    $('#upgrade').onclick = () => {
+      if (!upgrade(progress, id)) return
+      persist()
+      sound(940)
+      lobby()
+      detail(id)
+    }
+}
+function path() {
+  const next = rewardAt(progress.claimed),
+    ready = progress.seeds >= next.goal
+  const start = Math.max(0, progress.claimed - 2)
+  const end = Math.max(start + 10, Math.min(start + 100, Math.floor(progress.seeds / winSeeds) + 3))
+  const steps = Array.from({ length: end - start }, (_, i) => {
+    const index = start + i,
+      r = rewardAt(index),
+      done = index < progress.claimed,
+      current = index === progress.claimed
+    return `<div class="milestone ${done ? 'done' : current ? 'current' : ''}">
+    <strong>${icon('seed')} ${r.goal}</strong>
+    ${r.box ? chest(r.gold) : icon(r.icon)}
+    <b>${r.name}</b>${resources(r.coins, r.points)}
+    <small>${done ? 'Получено' : r.box && progress.unlocked.length < 30 ? (current ? odds(progress, r) * 100 : r.gold ? 100 : 50) + '% на птицу' : current ? 'Следующая награда' : ''}</small></div>`
+  })
+  popup(
+    'Путь к славе',
+    `<div class="pathInfo">${icon('seed')} ${progress.seeds} &nbsp;·&nbsp; За победу +${winSeeds} ${icon('seed')}</div>
+    <div class="road">${steps.join('')}</div>
+    <div class="pathNav">
+    <button id="pathLeft" class="tool" aria-label="Назад">${icon('back')}</button>
+    <button id="claim" class="primary" ${ready ? '' : 'disabled'}>${ready ? (next.box ? 'Открыть ящик' : 'Забрать') : 'Ещё ' + (next.goal - progress.seeds) + ' ' + icon('seed')}</button>
+    <button id="pathRight" class="tool" aria-label="Дальше">${icon('back')}</button></div>
+    <p class="rules">${progress.unlocked.length === 30 ? 'Все птицы открыты. В ящиках остаются монеты и очки силы.' : 'В обычном ящике шанс новой птицы 50%. После двух ящиков без птицы следующий гарантирует новую. В золотом ящике — всегда новая птица. Повторов нет.'} Семечки сохраняются.</p>`,
+  )
+  const road = $('.road'),
+    current = $('.milestone.current')
+  road.scrollLeft = current.offsetLeft - 10
+  $('#pathLeft').onclick = () => road.scrollBy({ left: -road.clientWidth * 0.8, behavior: 'smooth' })
+  $('#pathRight').onclick = () => road.scrollBy({ left: road.clientWidth * 0.8, behavior: 'smooth' })
+  const index = progress.claimed
+  $('#claim').onclick = () => {
+    const r = claim(progress, index)
+    if (!r) return
+    persist()
+    sound(980)
+    lobby()
+    const bird = birds[r.bird]
+    popup(
+      bird ? 'Новая птица!' : 'Награда получена',
+      `<div class="prize">${bird ? img(bird.id) + '<h3>' + bird.name + '</h3>' : r.box ? chest(r.gold) : icon(r.icon)}
+    ${resources(r.coins, r.points)}</div>
+    <div class="actions">${button('roadBack', 'Путь к славе', 'cup')}${bird ? button('equip', 'Выбрать', 'check', 'primary') : button('earnOk', 'В лобби', 'check', 'primary')}</div>`,
+    )
+    $('#roadBack').onclick = path
+    if (bird) $('#equip').onclick = () => remember(bird.id)
+    else $('#earnOk').onclick = () => modal.close()
+  }
 }
 
 function lobby() {
   header.hidden = false
   menu.hidden = false
   $('#battle').hidden = true
-  const b = birds[selected]
-  menu.innerHTML = `<section class="lobby">
-    <div class="hero" data-p="${b.palette}">
-      <div class="heroArt">${img(selected)}</div>
-      <div><h1 class="title">${b.name}</h1>
-      ${button('collection', 'Все птицы · 30', 'tiles')}</div>
+  if (!owned(progress, selected)) selected = 0
+  const b = birds[selected],
+    next = rewardAt(progress.claimed)
+  const ready = progress.seeds >= next.goal
+  const onPath = ready ? winSeeds : progress.seeds % winSeeds
+  menu.innerHTML = `<section class="hangar" data-p="${b.palette}">
+    <div class="balance">
+      <button id="score">${icon('seed')} ${progress.seeds}</button>
+      <button id="coins">${icon('coin')} ${progress.coins}</button>
+      <button id="points">${icon('power')} ${progress.points}</button>
     </div>
-    <div class="panel">
-      <h2 class="outline">Шедевр</h2>
-      <div class="subtitle">${icon('people')} До 20 игроков · На выживание</div>
-      <div class="abilityBox"><div class="basic"><b>${icon('target')} ${b.attack}</b><p>${b.description}</p></div><div>${ability(b)}<p>${b.info}</p></div></div>
-      <div class="location-title">Стартовая локация</div>
-      <div class="places">${places.map((name, i) => `<button data-place="${i}" aria-pressed="${place === i}"><img src="${asset('art/p' + [0, 6, 2, 7][i] + '.webp')}" alt=""><b>${name}</b></button>`).join('')}</div>
-      ${button('solo', 'Бой с ботами', 'play', 'primary')}
+    <nav class="leftRail">
+      <button id="collection" class="navTile">
+      <span class="trio">${img(0)}${img(2)}${img(1)}</span>
+      <b class="outline">Птицы</b><small>${progress.unlocked.length} / 30</small></button>
+      <button id="path" class="navTile ${ready ? 'ready' : ''}">
+      ${icon('cup')}<b class="outline">Путь к славе</b>
+      <span class="meter"><i style="width:${(100 * onPath) / winSeeds}%"></i><strong>${ready ? 'Забрать!' : progress.seeds + ' / ' + next.goal}</strong></span></button>
+    </nav>
+    <div class="spotlight">
+      <div class="rankName">${titleFor(progress.seeds)}</div>
+      <h1 class="title">${b.name}</h1>
+      <div class="heroStand">
+        <button class="tool" id="leftBird" aria-label="Предыдущая открытая птица">${icon('back')}</button>
+        <button id="models" aria-label="Посмотреть 3D-модель">${img(selected)}<span>${icon('cube')} 3D-модель</span></button>
+        <button class="tool" id="rightBird" aria-label="Следующая открытая птица">${icon('back')}</button>
+      </div>
+    </div>
+    <aside class="rightRail">
+      <button id="level" class="navTile">
+      <span class="levelDisc">${progress.levels[selected]}</span><b>Уровень</b>
+      <small>${progress.levels[selected] === 11 ? 'Максимум' : canUpgrade(progress, selected) ? 'Улучшить ↑' : 'Улучшения'}</small></button>
       ${button('online', 'С друзьями', 'people')}
+    </aside>
+    <div class="launch">
+      <div class="arenaPick">
+        <div class="modeName"><b>Шедевр</b><small>${icon('people')} 20 птиц</small></div>
+        <div class="places">${places.map((name, i) => `<button data-place="${i}" aria-pressed="${place === i}"><img src="${asset('art/p' + [0, 6, 2, 7][i] + '.webp')}" alt=""><b>${name}</b></button>`).join('')}</div>
+      </div>
+      <button id="solo" class="primary">${icon('play')}<span>Играть<small>Бой с ботами</small></span></button>
     </div>
   </section>`
+  $('#path').onclick = $('#score').onclick = path
+  $('#points').onclick = $('#coins').onclick = $('#level').onclick = () => detail(selected)
+  const scrollBird = (by) => {
+    const ids = progress.unlocked
+    remember(ids[(ids.indexOf(selected) + by + ids.length) % ids.length])
+  }
+  $('#leftBird').onclick = () => scrollBird(-1)
+  $('#rightBird').onclick = () => scrollBird(1)
+  $('#models').onclick = () => showcase(selected, popup, remember, progress)
   $('#collection').onclick = collection
+
   $('#solo').onclick = () => {
     sound()
     battle()
@@ -218,7 +360,7 @@ function leave() {
 function join(code) {
   popup('Подключение…', button('cancel', 'Отмена'), false)
   $('#cancel').onclick = leave
-  room = connect({ code, bird: selected, place }, (msg) => {
+  room = connect({ code, bird: selected, place, powerLevel: progress.levels[selected] }, (msg) => {
     if (msg.type === 'lobby') waiting(msg)
     if (msg.type === 'start') {
       modal.close()
@@ -261,11 +403,14 @@ function waiting({ code, players, host }) {
 }
 
 function battle(net = null, id = 0) {
+  if (!owned(progress, selected)) return
+  const settle = matchReward(progress)
   menu.hidden = true
   header.hidden = true
   $('#battle').hidden = false
   runBattle({
     selected,
+    powerLevel: progress.levels[selected],
     place,
     net,
     id,
@@ -284,18 +429,26 @@ function battle(net = null, id = 0) {
     },
     onEnd(player, winner, spectate) {
       const win = player.rank === 1
+      const reward = settle(player, winner)
+      if (reward) persist()
       sound(win ? 1000 : 225)
       popup(
         win ? 'Победа!' : `Место №${player.rank}`,
         `
         <div class="result">${img(player.bird)}<p>${birds[player.bird].name} · Побеждено врагов — ${player.kills}</p>
         <p>${win ? 'Твоя птица осталась последней на арене!' : winner ? 'Победитель — ' + birds[winner.bird].name : player.killer === -1 ? 'За границей зоны закончилось здоровье.' : 'Твой соперник — ' + birds[player.killer]?.name + '.'}</p></div>
+        ${reward ? `<button class="primary" id="toPrize">+${reward} ${icon('seed')} · Забрать награду</button>` : ''}
         ${!net ? button('again', 'Ещё бой', 'play', 'primary') : ''}
         ${spectate ? button('watch', 'Смотреть бой') : ''}
         ${button('leave', 'В меню', 'back')}`,
         false,
       )
       $('#leave').onclick = leave
+      if ($('#toPrize'))
+        $('#toPrize').onclick = () => {
+          leave()
+          path()
+        }
       if ($('#again'))
         $('#again').onclick = () => {
           modal.close()

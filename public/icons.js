@@ -1,4 +1,11 @@
 const paths = {
+  coin: '<circle cx="12" cy="12" r="10.5" fill="#ffb512" stroke="#92510e"/><circle cx="12" cy="11" r="9.5" stroke="#ffef80"/><path d="m12 4 2.2 4.3 4.8.6-3.5 3.4.8 4.8-4.3-2.2-4.3 2.2.8-4.8L5 9l4.8-.6Z" fill="#fffa9a" stroke="none"/>',
+  power:
+    '<path d="m12 1 10 5v12l-10 5L2 18V6Z" stroke="#7b217f" fill="#e839e2"/><path d="M14 2 5 13h6l-1 8 9-12h-6Z" fill="#ffe4fd" stroke="none"/>',
+  seed: '<path d="M5 18C1 11 8 5 19 2c1 10-1 18-7 19-3 1-6-1-7-3Z" fill="#e88e14" stroke="#7e4612"/><path d="M5 16C4 10 10 5 19 2 17 10 16 15 11 18c-2 1-5 0-6-2Z" fill="#ffd850" stroke="#fff299" stroke-width="1.5"/><path d="M4 21 15 9" stroke="#b65c15" stroke-width="1.6"/>',
+  lock: '<rect x="4" y="10" width="16" height="12" rx="3" fill="currentColor"/><path d="M7 10V7a5 5 0 0 1 10 0v3"/><path d="M12 15v2" stroke="#173356"/>',
+  cup: '<path d="M7 5H2q0 8 7 8M17 5h5q0 8-7 8M12 12v8M6 22h12" stroke="#ffb02c"/><path d="M5 2h14c0 9-2 14-7 14S5 11 5 2" fill="#ffd946" stroke="#fff694" stroke-width="1.5"/><path d="m12 4 1 2.7 3 .3-2.2 2 .7 3-2.5-1.6L9.5 12l.7-3L8 7l3-.3Z" fill="#db7b12" stroke="none"/>',
+  cube: '<path d="M12 2 3 7v10l9 5 9-5V7L12 2Zm0 10L3 7m9 5 9-5m-9 5v10" />',
   sound: '<path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor"/><path d="M16 8q4 4 0 8m3-11q7 7 0 14"/>',
   mute: '<path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor"/><path d="m16 9 6 6m0-6-6 6"/>',
   flame:

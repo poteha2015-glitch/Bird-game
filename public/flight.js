@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { posture, sizeFactor } from './gait.js'
 import { environment } from './environment.js'
 import { birds } from './birds.js'
 import { flyingBird, eyes } from './flock.js'
@@ -139,12 +140,19 @@ function build() {
       camera.fov = aspect < 1 ? 84 : 70
       camera.updateProjectionMatrix()
       firstPerson.updateProjectionMatrix()
-      if (alt === null) alt = altitude(me)
+      const { land, sway, bob, breath } = posture(me, t)
+      const eyeHeight = altitude(me) + land * sizeFactor(me) * (me.bird === 6 ? 21 : 15)
+      if (alt === null) alt = eyeHeight
       const before = alt
-      alt += (altitude(me) - alt) * (1 - Math.exp(-19 * dt))
-      alt = Math.max(ground(me.x, me.y) + 36, alt)
-      camera.position.set(me.x, alt + 1.25 * Math.sin(t * 5.7), me.y)
-      camera.rotation.set(pitch, -facing - Math.PI / 2, view.bank || 0, 'YXZ')
+      alt += (eyeHeight - alt) * (1 - Math.exp(-19 * dt))
+      alt = Math.max(ground(me.x, me.y) + 14, alt)
+      const rise = (1 - land) * 1.25 * Math.sin(t * 5.7) + land * (bob * 0.63 + breath)
+      camera.position.set(
+        me.x - sway * 0.32 * Math.sin(facing),
+        alt + rise,
+        me.y + sway * 0.32 * Math.cos(facing),
+      )
+      camera.rotation.set(pitch, -facing - Math.PI / 2, (view.bank || 0) - sway * 0.004, 'YXZ')
       landscape.update(camera, world, t)
       cursor = 0
       for (const entry of cache) if (entry) entry.root.visible = false
@@ -155,7 +163,8 @@ function build() {
           z = p.y
         const shade = part(disc, new T.Vector3(x, ground(x, z) + 3, z), 0x071429, 0.26 - 0.14 * p.lift)
         shade.rotation.x = -Math.PI / 2
-        shade.scale.set(28, 16, 1)
+        shade.scale.set((28 - 13 * p.landing) * sizeFactor(p), (16 + 4 * p.landing) * sizeFactor(p), 1)
+        shade.rotation.z = -p.angle - Math.PI / 2
         if (p.id === me.id || distance(me, p) > (software ? 1030 : 1720)) continue
         let obj = cache[p.id]
         if (!obj || obj.kind !== p.bird) {
@@ -165,8 +174,8 @@ function build() {
           scene.add(obj.root)
         }
         obj.root.visible = true
-        obj.root.position.set(x, y + Math.sin(t * 7.7 + p.id) * 2, z)
-        obj.update(p, t)
+        obj.root.position.set(x, y + Math.sin(t * 7.7 + p.id) * 2 * (1 - p.landing), z)
+        obj.update(p, t, ground)
       }
       for (const group of loot) group.visible = false
       let count = 0
@@ -255,7 +264,8 @@ function build() {
         arms.add(wings[me.bird].root)
       }
       const wing = wings[me.bird]
-      wing.root.visible = true
+      wing.root.visible = land < 1
+      wing.root.position.y = -land * 18
       wing.update(aspect, t, Math.min(1, Math.abs(before - alt) * 0.22))
       renderer.clear()
       renderer.render(scene, camera)

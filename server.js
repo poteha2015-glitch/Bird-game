@@ -6,6 +6,7 @@ import { networkInterfaces } from 'node:os'
 import { resolve } from 'node:path'
 import { WebSocketServer, WebSocket } from 'ws'
 import { birds, limit, places } from './public/birds.js'
+import { validLevel } from './public/progress.js'
 import { start, step } from './public/world.js'
 
 const types = {
@@ -80,7 +81,7 @@ function onMessage(client, m, rooms) {
     if (room.world) return reject(client, 'Бой уже начался. Дождись следующего матча.')
     if (room.clients.length >= limit) return reject(client, 'В комнате уже 20 игроков.')
     client.room = room
-    client.player = { bird: m.bird, place: m.place }
+    client.player = { bird: m.bird, place: m.place, powerLevel: validLevel(m.powerLevel) }
     room.clients.push(client)
     lobby(room)
     return
@@ -99,6 +100,7 @@ function onMessage(client, m, rooms) {
       y: axis(m.y),
       ax: axis(m.ax),
       high: m.high === true,
+      walk: m.walk === true,
       pitch: Number.isFinite(m.pitch) ? Math.max(-1.22, Math.min(1.22, m.pitch)) : undefined,
       ay: axis(m.ay),
       shoot: m.shoot === true,
@@ -121,9 +123,14 @@ function snapshot(world) {
     x: round(p.x),
     y: round(p.y),
     hp: Math.ceil(p.hp),
+    maxHp: p.maxHp,
+    powerLevel: p.powerLevel,
     angle: round(p.angle),
     lift: p.lift,
-    moving: !!p.moving,
+    landing: p.landing,
+    bearing: p.bearing,
+    travel: round(p.travel),
+    motion: p.motion,
     pitch: round(p.pitch),
     cd: round(p.cd),
     kills: p.kills,

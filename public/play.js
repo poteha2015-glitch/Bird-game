@@ -3,7 +3,7 @@ import { icon } from './icons.js'
 import { start, step, tick, biome, distance, arena, center, clamp } from './world.js'
 import { render } from './draw.js'
 import { prepareFlight } from './flight.js'
-import { altitude } from './island.js'
+import { altitude, height } from './island.js'
 
 let audio
 export function beep(hz) {
@@ -49,13 +49,24 @@ export function stopBattle() {
 }
 
 function controls(input, signal, pauseGame, view) {
-  const changeHeight = () => {
-    view.high = !view.high
+  const showModes = () => {
+    $('#land').setAttribute('aria-pressed', view.walk)
+    $('#land span').textContent = view.walk ? 'Взлететь' : 'Сесть'
     $('#altitude').setAttribute('aria-pressed', view.high)
     $('#altitude span').textContent = view.high ? 'Ниже' : 'Выше'
   }
-  $('#altitude').setAttribute('aria-pressed', 'false')
-  $('#altitude span').textContent = 'Выше'
+  const changeHeight = () => {
+    view.walk = false
+    view.high = !view.high
+    showModes()
+  }
+  const changeWalk = () => {
+    view.high = false
+    view.walk = !view.walk
+    showModes()
+  }
+  showModes()
+  listen($('#land'), 'click', changeWalk)
   const toggleMap = () => {
     view.map = !view.map
     $('#mapButton').classList.toggle('open', view.map)
@@ -101,6 +112,7 @@ function controls(input, signal, pauseGame, view) {
   listen(window, 'keydown', (e) => {
     if ($('dialog').open) return
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault()
+    if (e.code === 'KeyG' && !e.repeat && view.active) changeWalk()
     if (e.code === 'KeyF' && !e.repeat && view.active) changeHeight()
     if (e.code === 'KeyM' && !e.repeat && view.active) toggleMap()
     if (e.code === 'Escape' && view.map) {
@@ -266,27 +278,28 @@ export function flightInput(view, buttons, state, id, dt) {
     ty: ay,
     pitch,
     high: view.high,
+    walk: view.walk,
     x: -buttons.y * c - buttons.x * s,
     y: buttons.x * c - buttons.y * s,
   }
 }
 
-export function runBattle({ selected, place, net, id, sound, onPause, onEnd }) {
+export function runBattle({ selected, place, powerLevel, net, id, sound, onPause, onEnd }) {
   stopBattle()
   const engine = prepareFlight()
-  const view = { active: !!engine, bank: 0, yaw: 0, pitch: -0.201, high: false, map: false }
+  const view = { active: !!engine, bank: 0, yaw: 0, pitch: -0.201, high: false, walk: false, map: false }
   $('#scene').hidden = !engine
   $('#mapButton').hidden = !engine
   $('#battle').classList.toggle('flight', !!engine)
   $('.keys').textContent = engine
-    ? 'WASD · Полёт    Стрелки · Обзор    F · Высота    Пробел · Атака    E · Сила'
+    ? 'WASD · Движение   G · Посадка   F · Высота   Пробел · Атака   E · Сила'
     : 'WASD · Полёт    Пробел · Атака    E · Сила'
   const abort = new AbortController(),
     input = {},
     cam = { x: 0, y: 0 }
   const touch = matchMedia('(pointer:coarse)').matches || innerWidth < 780
   $('#battle').classList.toggle('touch', touch)
-  const local = net ? null : start([{ bird: selected, place }])
+  const local = net ? null : start([{ bird: selected, place, powerLevel }])
   let state = local,
     fx = [],
     watching = false,
@@ -365,13 +378,15 @@ export function runBattle({ selected, place, net, id, sound, onPause, onEnd }) {
       ? 'Вернись в круг!'
       : now < missUntil
         ? 'Нет цели рядом'
-        : watching
-          ? 'Наблюдение'
-          : me.stun > 0
-            ? 'Оглушение'
-            : me.root > 0
-              ? 'В ловушке'
-              : ''
+        : view.walk && !watching && height(me.x, me.y) < 0
+          ? 'Посадка только на суше'
+          : watching
+            ? 'Наблюдение'
+            : me.stun > 0
+              ? 'Оглушение'
+              : me.root > 0
+                ? 'В ловушке'
+                : ''
     const msg = count > 0 ? String(count) : state.time < 0.72 ? 'В бой!' : alert
     if (count !== lastCount && count >= 0) {
       sound(count > 0 ? 400 : 900)
@@ -392,7 +407,7 @@ export function runBattle({ selected, place, net, id, sound, onPause, onEnd }) {
       sound(255)
       lastFire = now
     }
-    $('#altitude').hidden = $('#attacks').hidden = stick.hidden = watching
+    $('#land').hidden = $('#altitude').hidden = $('#attacks').hidden = stick.hidden = watching
   }
   function finish(me, winner, spectate) {
     menuOpen = false
@@ -454,6 +469,16 @@ export function runBattle({ selected, place, net, id, sound, onPause, onEnd }) {
           x: u.x * f + previous.units[i].x * (1 - f),
           y: u.y * f + previous.units[i].y * (1 - f),
           lift: u.lift * f + previous.units[i].lift * (1 - f),
+          landing: u.landing * f + previous.units[i].landing * (1 - f),
+          motion: u.motion * f + previous.units[i].motion * (1 - f),
+          travel: u.travel * f + previous.units[i].travel * (1 - f),
+          bearing:
+            previous.units[i].bearing +
+            f *
+              Math.atan2(
+                Math.sin(u.bearing - previous.units[i].bearing),
+                Math.cos(u.bearing - previous.units[i].bearing),
+              ),
         })),
       }
     } else displayed = state

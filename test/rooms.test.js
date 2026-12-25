@@ -85,5 +85,12 @@ test(
     assert(shot.h > 0 && shot.vy > 0)
     assert(state.units[0].lift > 0)
     assert.equal(state.units[0].pitch, 0.4)
+    const walk = { type: 'input', walk: true, x: 1 }
+    host.sendJSON(walk)
+    const timer = setInterval(() => host.sendJSON(walk), 170)
+    t.after(() => clearInterval(timer))
+    const landed = await guest.receive((m) => m.units?.[0].landing === 1)
+    assert(landed.units[0].motion > 0 && landed.units[0].travel > 0)
+    assert.equal(landed.units[0].maxHp, 110)
   },
 )

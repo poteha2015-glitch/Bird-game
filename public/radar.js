@@ -125,9 +125,10 @@ function health(c, me, w, h, touch) {
   if (img.complete && img.naturalWidth) c.drawImage(img, -9, 4, 91, 94)
   c.restore()
   text(c, b.name, 81, 29, 17, 'white', 'left', 900)
-  text(c, Math.ceil(me.hp) + ' / ' + b.hp, 249, 29, 13, '#fff', 'right')
+  text(c, Math.ceil(me.hp) + ' / ' + me.maxHp, 249, 29, 13, '#fff', 'right')
   box(c, 80, 43, 169, 16, 6, '#08132f')
-  if (me.hp > 0) box(c, 82, 45, (165 * me.hp) / b.hp, 12, 4, me.hp < 0.3 * b.hp ? '#fc5b41' : '#56f296')
+  if (me.hp > 0)
+    box(c, 82, 45, (165 * me.hp) / me.maxHp, 12, 4, me.hp < 0.3 * me.maxHp ? '#fc5b41' : '#56f296')
   if (me.level) text(c, '+' + me.level, 57, 65, 16, '#ffda51')
   if (!touch) text(c, b.attack, 80, 86, 13, '#fff8c5', 'left')
   c.restore()
@@ -185,7 +186,7 @@ export function overlay(canvas, camera, s, me, view, fx, map, touch, watching) {
     if (d < 760 || p.mark)
       text(c, b.name + (p.bot ? '' : ' #' + (p.id + 1)), x, y - 18, w < 580 ? 11 : 13, '#fff')
     box(c, x - n / 2, y - 9, n, 6, 3, '#151931')
-    box(c, x - n / 2 + 1, y - 8, ((n - 2) * p.hp) / b.hp, 4, 2, p.shield ? '#54f4ff' : '#ff5362')
+    box(c, x - n / 2 + 1, y - 8, ((n - 2) * p.hp) / p.maxHp, 4, 2, p.shield ? '#54f4ff' : '#ff5362')
     c.globalAlpha = 1
   }
   for (const e of fx) {

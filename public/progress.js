@@ -1,0 +1,96 @@
+import { birds } from './birds.js'
+
+export const winSeeds = 10,
+  maxLevel = 11
+const starter = [0, 1, 2]
+const schedule = [
+  { name: 'Ящик', icon: 'box', coins: 60, points: 20, box: true },
+  { name: 'Монеты', icon: 'coin', coins: 120, points: 0 },
+  { name: 'Ящик', icon: 'box', coins: 60, points: 20, box: true },
+  { name: 'Очки силы', icon: 'power', coins: 0, points: 60 },
+  { name: 'Золотой ящик', icon: 'gold', coins: 100, points: 35, box: true, gold: true },
+]
+export function rewardAt(index) {
+  return { ...schedule[index % schedule.length], goal: (index + 1) * winSeeds }
+}
+export function titleFor(seeds) {
+  if (seeds >= 1000) return 'Легенда неба'
+  if (seeds >= 500) return 'Повелитель ветра'
+  if (seeds >= 200) return 'Ас полёта'
+  if (seeds >= 50) return 'Высший пилотаж'
+  return seeds >= 10 ? 'Пилот' : 'Новичок'
+}
+const count = (n) => (Number.isSafeInteger(n) && n >= 0 ? n : 0)
+export const validLevel = (n) => (Number.isInteger(n) && n >= 1 && n <= maxLevel ? n : 1)
+export const powerScale = (n) => 1 + 0.04 * (validLevel(n) - 1)
+export function loadProgress(serialized) {
+  let data
+  try {
+    data = JSON.parse(serialized)
+  } catch {}
+  const seeds = count(data?.seeds)
+  const claimed = Math.min(count(data?.claimed), Math.floor(seeds / winSeeds))
+  const unlocked = birds
+    .filter(
+      (b) => starter.includes(b.id) || (Array.isArray(data?.unlocked) && data.unlocked.includes(b.id)),
+    )
+    .map((b) => b.id)
+  const levels = birds.map((b) => (unlocked.includes(b.id) ? validLevel(data?.levels?.[b.id]) : 1))
+  return {
+    seeds,
+    claimed,
+    unlocked,
+    levels,
+    coins: count(data?.coins),
+    points: count(data?.points),
+    misses: Math.min(count(data?.misses), 2),
+  }
+}
+export const owned = (profile, id) => profile.unlocked.includes(id)
+export function odds(profile, box) {
+  if (!box.box || profile.unlocked.length === birds.length) return 0
+  return box.gold || profile.misses >= 2 ? 1 : 0.5
+}
+// Free milestones, claimed in order. Coins and power points are guaranteed.
+// A bird is a bonus selected uniformly from the remaining species.
+export function claim(profile, index, random = Math.random) {
+  if (index !== profile.claimed) return null
+  const prize = rewardAt(index)
+  if (profile.seeds < prize.goal) return null
+  const pool = birds.filter((b) => !owned(profile, b.id))
+  if (prize.box && pool.length) {
+    if (random() < odds(profile, prize)) {
+      prize.bird = pool[Math.floor(random() * pool.length)].id
+      profile.unlocked.push(prize.bird)
+      profile.misses = 0
+    } else profile.misses++
+  }
+  profile.claimed++
+  profile.coins += prize.coins
+  profile.points += prize.points
+  return prize
+}
+export function cost(level) {
+  return level >= maxLevel ? null : { coins: 30 + 20 * (level - 1), points: 10 + 6 * (level - 1) }
+}
+export function canUpgrade(profile, id) {
+  const price = cost(profile.levels[id])
+  return owned(profile, id) && !!price && profile.coins >= price.coins && profile.points >= price.points
+}
+export function upgrade(profile, id) {
+  if (!canUpgrade(profile, id)) return false
+  const price = cost(profile.levels[id])
+  profile.coins -= price.coins
+  profile.points -= price.points
+  profile.levels[id]++
+  return true
+}
+export function matchReward(profile) {
+  let awarded = false
+  return (player, winner) => {
+    if (awarded || player.rank !== 1 || winner?.id !== player.id) return 0
+    awarded = true
+    profile.seeds += winSeeds
+    return winSeeds
+  }
+}

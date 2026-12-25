@@ -1,3 +1,5 @@
+import { validLevel, powerScale } from './progress.js'
+import { gaits, sizeFactor } from './gait.js'
 import { birds, limit } from './birds.js'
 
 import { size, mid, arena, biome, altitude, height, ground, coverHeight, landmarks } from './island.js'
@@ -81,17 +83,25 @@ export function start(players, random = Math.random) {
     slots[zone].push(i)
     const a = [Math.PI, Math.PI * 1.5, Math.PI / 2, 0][zone] + ((slot + 0.5) * Math.PI) / 10
     const d = slot % 2 === 0 ? 965 : 1300
+    const powerLevel = validLevel(human?.powerLevel)
+    const maxHp = Math.round(b.hp * powerScale(powerLevel))
     const p = {
       id: i,
       bird: b.id,
       bot: !human,
       x: mid + Math.cos(a) * d,
       y: mid + Math.sin(a) * d,
-      hp: b.hp,
+      powerLevel,
+      maxHp,
+      hp: maxHp,
       kills: 0,
       rank: 0,
       angle: a + Math.PI,
       lift: 0,
+      landing: 0,
+      travel: 0,
+      motion: 0,
+      bearing: a + Math.PI,
       pitch: 0,
       cd: 0,
       fire: 0,
@@ -133,7 +143,7 @@ function effect(s, p, type, value, from) {
   })
 }
 function heal(s, p, n) {
-  const added = Math.min(birds[p.bird].hp - p.hp, n)
+  const added = Math.min(p.maxHp - p.hp, n)
   if (added > 0 && p.hp > 0) {
     p.hp += added
     if (added >= 3) effect(s, p, 'heal', Math.round(added))
@@ -142,7 +152,7 @@ function heal(s, p, n) {
 function damage(s, p, amount, owner) {
   if (p.hp <= 0 || (owner && p.shield > 0)) return 0
   if (owner) {
-    amount *= (owner.bot ? 0.63 : 1) * (1 + owner.level * 0.095)
+    amount *= (owner.bot ? 0.63 : 1) * (1 + owner.level * 0.095) * powerScale(owner.powerLevel)
     if (p.mark > 0 && p.hunter === owner.id) amount *= 2
   }
   const taken = Math.min(amount, p.hp)
@@ -599,6 +609,10 @@ function ai(s, p, target) {
     const bearing = Math.atan2(obstacle.y - p.y, obstacle.x - p.x)
     direction = bearing + (Math.sin(direction - bearing) > 0 ? 1 : -1) * 1.32
   }
+  const walk =
+    !nearRing &&
+    (Math.sin(t * 0.44 + p.id * 2.36) < -0.49 || (target?.landing > 0.85 && p.id % 2 === 0)) &&
+    !obstacle
   const aim = a + Math.sin(4 * t + p.drift) * 0.18
   p.think -= tick
   const use = p.think <= 0 && t > 4 && dist < (rush ? 198 : 470)
@@ -608,7 +622,8 @@ function ai(s, p, target) {
     y: Math.sin(direction) * 0.77,
     ax: Math.cos(aim),
     ay: Math.sin(aim),
-    high: Math.sin(t * 0.38 + p.drift) > 0.65 || (!!target && target.lift > 0.7),
+    walk,
+    high: !walk && (Math.sin(t * 0.38 + p.drift) > 0.65 || (!!target && target.lift > 0.7)),
     shoot: t > 1.5 && dist < birds[p.bird].range * 0.92,
     power: use,
   }
@@ -646,14 +661,30 @@ export function step(s, inputs) {
     const target = nearby(s, p, 900)[0]
     const input = p.bot ? ai(s, p, target) : inputs[p.id] || {}
     const { x = 0, y = 0, ax = 0, ay = 0, shoot: firing, power } = input
+    // Only the simulation advances the stride. Respect collisions, movement
+    // debuffs and roots rather than animating a bird against a wall.
+    const mobile = p.stun <= 0 && p.root <= 0
+    const walking = !!input.walk && !input.high && height(p.x, p.y) >= 0
+    const high = input.high && p.landing === 0
+    const descend = walking && p.lift === 0
+    p.lift = clamp(p.lift + (high ? 1 : -1) * tick * 1.12, 0, 1)
+    p.landing = clamp(p.landing + (descend ? 1 : -1) * tick * 1.82, 0, 1)
+    const stride = gaits[p.bird].stride
+    const speed = b.speed + (Math.min(b.speed * 0.52, stride * 2.85) - b.speed) * p.landing
     const scale =
-      (b.speed * tick * (p.haste > 0 ? 1.85 : p.tiny > 0 ? 1.38 : p.slow > 0 ? 0.4 : 1)) /
+      (speed * tick * (p.haste > 0 ? 1.85 : p.tiny > 0 ? 1.38 : p.slow > 0 ? 0.4 : 1)) /
       Math.max(1, Math.hypot(x, y))
+    const ox = p.x,
+      oy = p.y
+    move(p, mobile ? x * scale : 0, mobile ? y * scale : 0)
+    const moved =
+      mobile && (x || y) ? Math.min(scale * Math.hypot(x, y), Math.hypot(p.x - ox, p.y - oy)) : 0
+    if (moved > 0.01 && p.landing > 0) {
+      p.bearing = Math.atan2(p.y - oy, p.x - ox)
+      p.travel += moved / sizeFactor(p)
+      p.motion = Math.min(1, p.motion + tick * 10)
+    } else p.motion = Math.max(0, p.motion - tick * 10)
     if (p.stun <= 0) {
-      if (p.root <= 0) {
-        p.lift = clamp(p.lift + (input.high ? 1 : -1) * tick * 1.12, 0, 1)
-        move(p, x * scale, y * scale)
-      }
       p.pitch = Number.isFinite(input.pitch)
         ? clamp(input.pitch, -1.22, 1.22)
         : target
@@ -677,7 +708,7 @@ export function step(s, inputs) {
     if (p.hp <= 0) continue
     for (let i = s.items.length - 1; i >= 0; i--) {
       const item = s.items[i]
-      if (distance(p, item) > 51 || (item.heal ? p.hp >= b.hp : p.level >= 8)) continue
+      if (distance(p, item) > 51 || (item.heal ? p.hp >= p.maxHp : p.level >= 8)) continue
       if (item.heal) heal(s, p, 32)
       else {
         p.level++

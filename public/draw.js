@@ -102,7 +102,7 @@ function drawBird(c, p, me, tm, watching) {
   }
   const ty = -sz * 0.5 - 29
   box(c, -41, ty, 82, 12, 5, '#302643', '#14192d', 2.8)
-  const w = 78 * clamp(p.hp / b.hp, 0, 1)
+  const w = 78 * clamp(p.hp / p.maxHp, 0, 1)
   if (w > 1) {
     box(c, -39, ty + 2, w, 8, 3, color)
     box(c, -39, ty + 2, w, 3, 2, '#ffffff60')

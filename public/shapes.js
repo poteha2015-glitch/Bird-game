@@ -1,5 +1,6 @@
 import * as T from 'three'
 const cube = new T.BoxGeometry()
+const contour = new T.SphereGeometry(1, 24, 16)
 const oval = new T.SphereGeometry(1, 10, 7)
 const pebble = new T.IcosahedronGeometry(1, 0)
 const tmp = new T.Vector3(),
@@ -54,6 +55,9 @@ export class Batch {
   }
   box(...args) {
     this.part(cube, ...args)
+  }
+  smooth(...args) {
+    this.part(contour, ...args)
   }
   ball(...args) {
     this.part(oval, ...args)
