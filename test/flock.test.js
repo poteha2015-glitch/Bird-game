@@ -85,3 +85,30 @@ test('Landing, stopping, walking and takeoff obey terrain and actual movement', 
   run({ walk: true })
   assert.equal(p.landing, 0)
 })
+
+test('Perched birds display layered coverts, penguin flippers and the peacock train', () => {
+  for (const { id, name } of birds) {
+    const model = flyingBird(id)
+    model.update({ id, angle: 0, landing: 1 }, 0)
+    assert.equal(model.folded.length, id === 1 ? 0 : 2, name)
+    assert(
+      model.folded.every((w) => w.visible),
+      name,
+    )
+    assert(
+      model.wings.every((w) => w.visible === (id === 1)),
+      name,
+    )
+    if (id === 19) assert(model.fan.visible && !model.tail.visible)
+    model.update({ id, angle: 0, landing: 0 }, 1)
+    assert(
+      model.folded.every((w) => !w.visible),
+      name,
+    )
+    assert(
+      model.wings.every((w) => w.visible),
+      name,
+    )
+    assert(!model.fan?.visible && model.tail.visible, name)
+  }
+})

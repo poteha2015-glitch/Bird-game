@@ -2,6 +2,9 @@ import * as T from 'three'
 import { posture, sizeFactor } from './gait.js'
 import { attachLeg, legsFor } from './legs.js'
 import { Batch } from './shapes.js'
+import { outfit } from './outfits.js'
+import { bill } from './bills.js'
+import { foldedWing, train, plume, downMaterial } from './plumes.js'
 
 // Mantle, primaries, breast and head. The four plumage zones are independent.
 const palette = [
@@ -82,67 +85,105 @@ function anatomy(id) {
   let w = new Batch()
   let b = trunk
   const isOwl = id === 2 || id === 15,
-    long = [6, 11, 22, 28, 9].includes(id),
     raptor = [0, 7, 24, 2, 15].includes(id)
-  const neck = id === 6 ? 15 : id === 28 ? 10 : 0
+  const neck = id === 6 ? 20 : id === 28 ? 12 : 0
   const diver = [1, 16, 23].includes(id),
     songbird = [3, 4, 8, 11, 26, 27].includes(id)
   const span = id === 1 ? 0.64 : id === 7 ? 1.26 : diver ? 0.82 : songbird ? 0.88 : 1
   const chord = raptor && id !== 0 ? 1.18 : [0, 11, 21, 22].includes(id) ? 0.69 : 1
   b.smooth(id === 1 ? head : main, 0, 0, 3, 12, 11, id === 1 ? 20 : 23)
-  b.smooth(chest, 0, -3.6, -1, 10.7, 9, 17)
+  b.smooth(chest, 0, -3.6, -1, 10.7, 9, id === 1 ? 20 : 17)
+  if (!neck) b.smooth(head, 0, 4, -10, 10.6, 9, 10)
+  if (id === 20) {
+    for (let i = -5; i <= 5; i++) {
+      const v = i / 5
+      plume(
+        fan,
+        [v * 4, 2, 14],
+        [v * 13, 12 - v * v * 8, 43 - Math.abs(i)],
+        [3.1, -v * 2, 0],
+        [v * 2, 12, 1],
+        i % 2 ? 0x105764 : 0x101e33,
+        0x151e2f,
+        0.21,
+      )
+    }
+  }
   if (neck) {
-    b.tube(head, [0, 3, -11], [0, neck + 6, -16], 5.7, 4.2, 9)
+    let p = [0, 3, -11]
+    for (let i = 1; i <= 8; i++) {
+      const u = i / 8
+      const next = [
+        0,
+        3 + u * (neck + 3),
+        -11 - 4 * u - (id === 6 ? 4.65 : 2.1) * Math.sin(2 * u * Math.PI),
+      ]
+      b.tube(head, p, next, 4.6 - u * 1.5, 4.4 - u * 1.5, 16)
+      b.ball(head, ...next, 4.4 - u * 1.5, 4.4 - u * 1.5, 4.4 - u * 1.5)
+      p = next
+    }
   }
   b = face
   b.smooth(head, 0, 6 + neck, -15, isOwl ? 13 : 10.1, isOwl ? 12 : 9.7, 11)
-  const beak = [5, 6, 9, 11, 22, 28, 29].includes(id) ? 0x28272f : 0xf9aa27
-  const length = id === 13 ? 21 : long ? 22 : raptor ? 9 : 10
-  if (id === 16) {
-    b.ball(0xeb9623, 0, 3, -30, 6.6, 2.1, 10)
-    b.ball(0x28272f, 0, 3.8, -39, 1.9, 0.7, 1.2)
-  } else if (id === 13 || id === 23) {
-    const l = id === 13 ? 22 : 12
-    b.ball(0xff841b, 0, 4, -22 - l * 0.44, 4.4, 6.1, l * 0.72, [0.16, 0, 0])
-    b.ball(0x26202e, 0, 2, -22 - l, 3.2, 4.3, l * 0.23, [0.16, 0, 0])
-    b.ball(0xffc442, 0, 6, -25, 4.5, 5.3, 4.6)
-  } else if (raptor || [6, 8, 10, 14, 28].includes(id)) {
-    const dark = [6, 10, 14, 28].includes(id) ? 0x28212c : 0x9f6829
-    const l = id === 28 ? 19 : id === 6 ? 12 : 9
-    const width = id === 28 ? 2.3 : 4.2
-    const tint = id === 6 ? 0xffba97 : beak
-    b.smooth(tint, 0, 4.5 + neck, -23 - l * 0.37, width, width * 0.8, l * 0.62, [0.16, 0, 0])
-    b.tube(dark, [0, 4 + neck, -23 - l * 0.77], [0, neck - 0.92, -23 - l * 1.04], width * 0.57, 0.21, 12)
-  } else b.tube(beak, [0, 5 + neck, -23], [0, neck + 4, -23 - length], long ? 1.65 : 3.6, 0.45, 8)
-  if ([14, 19, 20].includes(id))
+  // Paint cheek and throat patches directly into the curved face.
+  const maskColor = {
+    1: 0xffe6a3,
+    10: 0xffdfce,
+    13: 0xffedc4,
+    18: 0xfff0d7,
+    19: 0xfcf1cd,
+    22: 0xef8225,
+    23: 0xfff3e7,
+    27: 0xd9c396,
+  }
+  if (maskColor[id]) {
+    const mask = new T.Color(maskColor[id])
+    for (let i = 0; i < face.pos.length; i += 3) {
+      const x = Math.abs(face.pos[i]),
+        y = face.pos[i + 1] - 6 - neck,
+        z = face.pos[i + 2] + 15
+      const side =
+        id === 1
+          ? y < -1.5 && z < 4
+          : id === 23 || id === 10
+            ? z < -1 && y < 6 + 0.32 * z && y > -7
+            : id === 18
+              ? y > -3 && y < 3 - z * 0.27
+              : id === 27
+                ? y > 2 && y < 4
+                : id === 19
+                  ? Math.abs(y - 2) < 1.9 && z < 0
+                  : z < 0 && y < 0.8
+      if (side) {
+        const tint = id === 1 && x > 8.5 ? new T.Color(0xffbb33) : mask
+        tint.toArray(face.rgb, i)
+      }
+    }
+  }
+  if (id === 19)
     for (let j = -2; j <= 2; j++) {
-      const crown = id === 14 ? 0xffb3c5 : id === 20 ? 0xdb2922 : 0x27b4aa
-      b.tube(
-        crown,
-        [j * 0.9, 13, -15],
-        [j * 3, 26 - Math.abs(j) * 2, -7 + j * 2],
-        id === 19 ? 0.51 : 2.55,
-        0.59,
-      )
-      if (id === 19) b.ball(crown, j * 3, 26 - Math.abs(j) * 2, -7 + j * 2, 1.6, 1.9, 1.7)
+      const crown = 0x27b4aa
+      b.tube(crown, [j * 0.9, 13, -15], [j * 3, 26 - Math.abs(j) * 2, -7 + j * 2], 0.51, 0.59)
+      b.ball(crown, j * 3, 26 - Math.abs(j) * 2, -7 + j * 2, 1.6, 1.9, 1.7)
     }
   for (const s of [-1, 1]) {
     if (isOwl) b.ball(chest, s * 5, 7, -23, 6, 7, 3)
     const x = (isOwl ? 5.4 : 5.85) * s,
       z = isOwl ? -25.25 : -22.72
-    const radius = isOwl ? 3.65 : 2.55
+    const radius = isOwl ? 3.45 : raptor ? 2.16 : 1.93
     const eyeTone = raptor ? 0xf9b943 : id === 1 ? 0x79cfff : 0xac6d2d
     b.ball(0x191629, x, 7.65 + neck, z, radius, radius, radius * 0.7)
     b.ball(eyeTone, x + 0.18 * s, 7.65 + neck, z - 0.56, radius * 0.81, radius * 0.83, radius * 0.59)
     b.ball(0x100e20, x + 0.37 * s, 7.68 + neck, z - 1.09, radius * 0.58, radius * 0.62, radius * 0.51)
     b.ball(0xffffff, x + 0.47 * s, 8.35 + neck, z - 1.08 - radius * 0.49, 0.57, 0.53, 0.45)
-    if (id === 2 || id === 4)
-      b.tube(id === 20 ? 0xb52513 : head, [s * 4, 11, -14], [s * 11, 23, -7], 5, 0.1)
     if (id === 0 || id === 24) b.ball(outer, s * 8, 3, -20, 1.85, 6, 4, [0.15, 0.42 * s, 0])
-    if (raptor) b.ball(head, s * 6.1, 10.25, isOwl ? -25.7 : -21.65, 4.2, 1.38, 2, [0, s * 0.27, s * 0.37])
-    if (id === 1) b.ball(0xffc942, s * 8.15, 3, -15, 2.4, 6, 6)
-    if ([1, 13, 16, 23].includes(id)) b.ball(chest, s * 6.8, 2.1, -19, 3.15, 3.75, 4.2)
-    if ([0, 2, 7, 15, 24].includes(id))
+    if (raptor || id === 1 || id === 4 || id === 5)
+      b.smooth(head, s * 6.1, isOwl ? 10.25 : 9.66, isOwl ? -25.7 : -21.65, 4.2, 1.38, 2, [
+        0,
+        s * 0.27,
+        s * 0.37,
+      ])
+    if ([0, 2, 15, 24].includes(id))
       for (let j = 0; j < 4; j++) {
         trunk.ball(
           blend(chest, outer, 0.68),
@@ -156,22 +197,17 @@ function anatomy(id) {
         )
       }
   }
-  if (id < 3) {
-    trunk.ball(id === 0 ? 0xffbc22 : id === 1 ? 0x347bd9 : 0x492461, 0, 1, -10, 13, 9, 7)
-    if (id === 1) {
-      for (let j = 0; j < 4; j++)
-        trunk.smooth(j % 2 === 0 ? 0x213968 : 0x93d4ff, 0, 0, -8 - j * 1.5, 12.9, 10.8, 1.3)
-      trunk.tube(0x4695ce, [7, 1, -9], [11, -6, 9], 2.65, 3.1)
-    }
-    if (id === 0)
-      for (const s of [-1, 1]) {
-        b.ball(0xfab749, 4 * s, 15, -18, 4, 3, 3)
-        b.ball(0x352124, 4 * s, 15.7, -19, 3.4, 2.9, 2.5)
-      }
+  // Shift only the head vertices from body space before adding local details.
+  for (let i = 0; i < face.pos.length; i += 3) {
+    face.pos[i + 1] -= 6 + neck
+    face.pos[i + 2] += 15
   }
+  bill(face, id, raptor)
+  outfit(id, face, trunk, head)
   b = fan
   for (let i = -4; i <= 4; i++) {
-    const scale = id === 19 ? 2.45 : id === 17 || id === 25 ? 1.95 : diver ? 0.58 : 1
+    const scale =
+      id === 19 ? 2.1 : id === 17 || id === 25 ? 1.95 : diver || id === 9 || id === 20 ? 0.58 : 1
     const x = i * scale * 3.1,
       y = -3 + Math.abs(i),
       z = 14 + scale * (21 - Math.abs(i))
@@ -210,21 +246,23 @@ function anatomy(id) {
     )
   }
   w.ball(main, 18, 4, -7, 19, 3.7, 7, [0, 0.09, 0.04])
-  const headMesh = face.mesh(),
-    tail = fan.mesh()
+  const headMesh = face.mesh(downMaterial),
+    tail = fan.mesh(downMaterial)
   if (id === 1) {
     w = new Batch()
     w.smooth(outer, 25, 0, 0, 28, 2.49, 8, [0, -0.18, 0.04])
     w.ball(0x3663a6, 18, 1, -2, 19, 2, 7, [0, -0.18, 0.04])
   }
-  headMesh.geometry.translate(0, -6 - neck, 15)
+
   tail.geometry.translate(0, -1, -12)
   const result = {
-    body: trunk.mesh(),
+    body: trunk.mesh(downMaterial),
     head: headMesh,
     neck,
     tail,
     wing: w.mesh(),
+    folded: id === 1 ? null : foldedWing(id, main, outer),
+    train: id === 19 ? train() : null,
     legs: legsFor(id, main),
     span,
   }
@@ -240,6 +278,10 @@ export function flyingBird(id) {
     head = shape.head.clone(),
     tail = shape.tail.clone()
   root.add(body, left, right, head, tail)
+  const folded = shape.folded ? [shape.folded.clone(), shape.folded.clone()] : []
+  if (folded.length) body.add(...folded)
+  const fan = shape.train?.clone()
+  if (fan) root.add(fan)
   const legs = [-1, 1].map((side) => attachLeg(root, shape.legs, side))
   const shield = new T.Mesh(
     new T.IcosahedronGeometry(40, 2),
@@ -253,6 +295,8 @@ export function flyingBird(id) {
     body,
     tail,
     wings: [left, right],
+    folded,
+    fan,
     update(p, t, sampleGround) {
       const pose = posture({ ...p, bird: id }, t)
       const { gait, land, amount, sway, bob, breath, phase } = pose
@@ -271,8 +315,9 @@ export function flyingBird(id) {
       const at = (obj, y, z) =>
         obj.position.set(0, y, z).applyQuaternion(body.quaternion).add(body.position)
       at(head, 6 + shape.neck, -15)
-      head.position.z -= amount * gait.nod * Math.sin(phase * 2)
-      head.position.y += down * (1 - 0.46 * bob)
+      head.position.z -=
+        down * (id === 1 ? 4.7 : id === 23 ? 2.45 : 0) + amount * gait.nod * Math.sin(phase * 2)
+      head.position.y += down * ((id === 1 ? 3.5 : shape.neck ? 1 : 2.7) - 0.46 * bob)
       head.rotation.set(
         (p.pitch || 0) * 0.28 + 0.04 * amount * Math.sin(phase * 2),
         0.12 * Math.sin(t * 1.5) * down * (1 - amount) + 0.55 * Math.sin(turn) * amount,
@@ -280,19 +325,33 @@ export function flyingBird(id) {
       )
       at(tail, 1, 12)
       tail.rotation.set(
-        lean * 0.22 - 0.08 * down + 0.045 * amount * Math.sin(phase * 2),
+        lean * 0.12 +
+          (id === 20 || id === 25 || id === 17 ? 0.1 : 0.22) * down +
+          0.045 * amount * Math.sin(phase * 2),
         sway * 0.033,
         roll,
       )
+      if (fan) {
+        fan.position.copy(tail.position)
+        fan.rotation.x = 1.35 * (1 - down)
+        fan.scale.setScalar(Math.max(0.01, down))
+        fan.visible = down > 0.3
+        tail.visible = down < 0.65
+      }
+      for (const wing of folded) {
+        wing.visible = down > 0.4
+        wing.scale.x = (wing === folded[0] ? -1 : 1) * (0.5 + down * 0.5)
+      }
       for (const wing of [left, right]) {
+        wing.visible = id === 1 || down < 0.79
         const side = wing === left ? -1 : 1
         wing.position.copy(body.position)
-        wing.position.x += side * down * (id === 1 ? 11.2 : 9)
+        wing.position.x += side * down * (id === 1 ? 11 : 9)
         wing.position.y += down * 1.4
         wing.position.z -= down * 6
         wing.rotation.order = 'XYZ'
         wing.rotation.x = lean * 0.76 + down * (id === 1 ? 0.59 : 0.16)
-        wing.rotation.y = side * (stroke * 0.085 * air - down * (id === 1 ? 1.26 : 1.39))
+        wing.rotation.y = side * (stroke * 0.085 * air - down * (id === 1 ? 1.07 : 1.39))
         wing.rotation.z = side * ((stroke * 0.42 + 0.06) * air - down * 0.23) + roll
         wing.scale.set(
           side * (shape.span * (1 - down) + down * (id === 1 ? 0.48 : 0.55)),

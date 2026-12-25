@@ -1113,6 +1113,14 @@ dialog::backdrop {
 #fire {
   background: linear-gradient(#ff7851, #ed1742);
 }
+/* Include the rim and shadow in the touch target. */
+.touch #fire::after {
+  content: '';
+  position: absolute;
+  inset: -11px;
+  border-radius: 50%;
+  touch-action: none;
+}
 #fire.firing {
   transform: scale(0.92);
 }

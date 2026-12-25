@@ -122,6 +122,8 @@ function snapshot(world) {
     bot: p.bot,
     x: round(p.x),
     y: round(p.y),
+    vx: round(p.vx || 0),
+    vy: round(p.vy || 0),
     hp: Math.ceil(p.hp),
     maxHp: p.maxHp,
     powerLevel: p.powerLevel,

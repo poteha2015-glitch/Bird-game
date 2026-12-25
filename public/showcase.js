@@ -90,7 +90,7 @@ function studio() {
       const gait = gaits[id],
         high = gait.height > 30,
         air = 1 - land
-      const full = high ? 100 : 81
+      const full = high ? 105 : id === 19 ? 99 : 81
       const size =
         (land * Math.max(full, ((high ? 111 : 97) * h) / w) +
           air * Math.max(109, ((id === 7 ? 164 : 138) * h) / w)) /
@@ -99,7 +99,7 @@ function studio() {
       camera.right = (size * w) / h
       camera.top = size
       camera.bottom = -size
-      const target = (high ? 36 : 27) * land + air * 33
+      const target = (high ? 40 : id === 19 ? 37 : 30) * land + air * 33
       camera.position.set(0, target + 195 * Math.sin(tilt), 195 * Math.cos(tilt))
       camera.lookAt(0, target, 0)
       camera.updateProjectionMatrix()
@@ -148,8 +148,8 @@ export function showcase(initial, popup, remember, progress) {
   const perch = find('#perch')
   let id = initial,
     mode = 'walk',
-    yaw = 2.42,
-    tilt = 0.235,
+    yaw = 0.73,
+    tilt = 0.164,
     travel = 0,
     land = 1,
     motion = 1

@@ -677,6 +677,8 @@ export function step(s, inputs) {
     const ox = p.x,
       oy = p.y
     move(p, mobile ? x * scale : 0, mobile ? y * scale : 0)
+    p.vx = mobile ? clamp((p.x - ox) / tick, -speed * 2, speed * 2) : 0
+    p.vy = mobile ? clamp((p.y - oy) / tick, -speed * 2, speed * 2) : 0
     const moved =
       mobile && (x || y) ? Math.min(scale * Math.hypot(x, y), Math.hypot(p.x - ox, p.y - oy)) : 0
     if (moved > 0.01 && p.landing > 0) {

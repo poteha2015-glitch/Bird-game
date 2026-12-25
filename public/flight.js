@@ -4,6 +4,7 @@ import { environment } from './environment.js'
 import { birds } from './birds.js'
 import { flyingBird, eyes } from './flock.js'
 import { altitude, ground } from './island.js'
+import { fieldOfView } from './aim.js'
 import { overlay } from './radar.js'
 import { clamp, distance } from './world.js'
 const up = new T.Vector3(0, 1, 0),
@@ -137,7 +138,7 @@ function build() {
       const facing = watching ? me.angle : view.yaw
       const pitch = watching ? -0.105 : view.pitch
       camera.aspect = firstPerson.aspect = aspect
-      camera.fov = aspect < 1 ? 84 : 70
+      camera.fov = fieldOfView(aspect)
       camera.updateProjectionMatrix()
       firstPerson.updateProjectionMatrix()
       const { land, sway, bob, breath } = posture(me, t)
@@ -152,7 +153,7 @@ function build() {
         alt + rise,
         me.y + sway * 0.32 * Math.cos(facing),
       )
-      camera.rotation.set(pitch, -facing - Math.PI / 2, (view.bank || 0) - sway * 0.004, 'YXZ')
+      camera.rotation.set(pitch, -facing - Math.PI / 2, -sway * 0.004, 'YXZ')
       landscape.update(camera, world, t)
       cursor = 0
       for (const entry of cache) if (entry) entry.root.visible = false

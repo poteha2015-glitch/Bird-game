@@ -9,7 +9,7 @@ import {
   claim,
   rewardAt,
   titleFor,
-  odds,
+  previewReward,
   powerScale,
 } from './progress.js'
 import { birds, places, limit } from './birds.js'
@@ -81,7 +81,7 @@ function help() {
     <p>Побеждает последняя птица на карте. Лети к каменному кругу в центре. За красной границей ты теряешь здоровье.</p>
     <h3>Путь к славе</h3><p>За первое место ты получаешь 10 семечек. Открой «Путь к славе», чтобы забрать награды. Новые птицы появляются в бесплатных ящиках. Нажми «Уровень» для улучшения за монеты и очки силы. Прогресс хранится в этом браузере.</p>
     <h3>Управление</h3>
-    <p>На телефоне двигайся левым джойстиком. Проведи пальцем по небу, чтобы осмотреться. Удерживай красную кнопку для автоатаки или тяни её для прицеливания. Жёлтая кнопка включает способность.</p>
+    <p>На телефоне двигайся левым джойстиком. Проведи пальцем по небу, чтобы осмотреться. Зажми красную кнопку, чтобы стрелять по цели в жёлтой рамке. Для ручного прицеливания потяни кнопку в сторону. Камера при этом не поворачивается. Жёлтая кнопка включает способность.</p>
     <p>На компьютере двигайся на WASD. Стрелками поворачивай голову. Для прицельного огня зажми левую кнопку мыши и веди прицел, для автоатаки держи пробел. E или правая кнопка — способность.</p>
     <p>Нажми «Сесть» или G над сушей, затем двигайся как обычно. Нажми «Взлететь» или G, чтобы вернуться в воздух. Над водой птица взлетает сама.</p>
     <p>F или кнопка «Выше» меняет высоту. Нажми M или коснись мини-карты, чтобы увидеть остров.</p>
@@ -201,14 +201,14 @@ function path() {
   const end = Math.max(start + 10, Math.min(start + 100, Math.floor(progress.seeds / winSeeds) + 3))
   const steps = Array.from({ length: end - start }, (_, i) => {
     const index = start + i,
-      r = rewardAt(index),
+      r = previewReward(progress, index),
       done = index < progress.claimed,
       current = index === progress.claimed
     return `<div class="milestone ${done ? 'done' : current ? 'current' : ''}">
     <strong>${icon('seed')} ${r.goal}</strong>
     ${r.box ? chest(r.gold) : icon(r.icon)}
     <b>${r.name}</b>${resources(r.coins, r.points)}
-    <small>${done ? 'Получено' : r.box && progress.unlocked.length < 30 ? (current ? odds(progress, r) * 100 : r.gold ? 100 : 50) + '% на птицу' : current ? 'Следующая награда' : ''}</small></div>`
+    <small>${done ? 'Получено' : r.box && progress.unlocked.length < 30 ? r.chance + ' на птицу' : current ? 'Следующая награда' : ''}</small></div>`
   })
   popup(
     'Путь к славе',
@@ -218,7 +218,7 @@ function path() {
     <button id="pathLeft" class="tool" aria-label="Назад">${icon('back')}</button>
     <button id="claim" class="primary" ${ready ? '' : 'disabled'}>${ready ? (next.box ? 'Открыть ящик' : 'Забрать') : 'Ещё ' + (next.goal - progress.seeds) + ' ' + icon('seed')}</button>
     <button id="pathRight" class="tool" aria-label="Дальше">${icon('back')}</button></div>
-    <p class="rules">${progress.unlocked.length === 30 ? 'Все птицы открыты. В ящиках остаются монеты и очки силы.' : 'В обычном ящике шанс новой птицы 50%. После двух ящиков без птицы следующий гарантирует новую. В золотом ящике — всегда новая птица. Повторов нет.'} Семечки сохраняются.</p>`,
+    <p class="rules">${progress.unlocked.length === 30 ? 'Коллекция собрана! Каждый ящик даёт дополнительно 30 монет и 10 очков силы. Они уже включены в награду.' : 'В первом и золотых ящиках всегда новая птица. В остальных шанс 50%. Если птица не выпала, получишь ещё 30 монет и 10 очков силы, а в следующем ящике точно будет птица. Повторов нет.'} Семечки сохраняются.</p>`,
   )
   const road = $('.road'),
     current = $('.milestone.current')
@@ -236,7 +236,7 @@ function path() {
     popup(
       bird ? 'Новая птица!' : 'Награда получена',
       `<div class="prize">${bird ? img(bird.id) + '<h3>' + bird.name + '</h3>' : r.box ? chest(r.gold) : icon(r.icon)}
-    ${resources(r.coins, r.points)}</div>
+    ${resources(r.coins, r.points)}${r.bonus ? `<small>Бонус за ящик без птицы включён</small>` : ''}</div>
     <div class="actions">${button('roadBack', 'Путь к славе', 'cup')}${bird ? button('equip', 'Выбрать', 'check', 'primary') : button('earnOk', 'В лобби', 'check', 'primary')}</div>`,
     )
     $('#roadBack').onclick = path

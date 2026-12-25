@@ -4,11 +4,11 @@ export const winSeeds = 10,
   maxLevel = 11
 const starter = [0, 1, 2]
 const schedule = [
-  { name: 'Ящик', icon: 'box', coins: 60, points: 20, box: true },
-  { name: 'Монеты', icon: 'coin', coins: 120, points: 0 },
-  { name: 'Ящик', icon: 'box', coins: 60, points: 20, box: true },
+  { name: 'Ящик', icon: 'box', coins: 90, points: 20, box: true },
+  { name: 'Монеты', icon: 'coin', coins: 140, points: 0 },
+  { name: 'Ящик', icon: 'box', coins: 90, points: 20, box: true },
   { name: 'Очки силы', icon: 'power', coins: 0, points: 60 },
-  { name: 'Золотой ящик', icon: 'gold', coins: 100, points: 35, box: true, gold: true },
+  { name: 'Золотой ящик', icon: 'gold', coins: 120, points: 35, box: true, gold: true },
 ]
 export function rewardAt(index) {
   return { ...schedule[index % schedule.length], goal: (index + 1) * winSeeds }
@@ -49,13 +49,31 @@ export function loadProgress(serialized) {
 export const owned = (profile, id) => profile.unlocked.includes(id)
 export function odds(profile, box) {
   if (!box.box || profile.unlocked.length === birds.length) return 0
-  return box.gold || profile.misses >= 2 ? 1 : 0.5
+  return box.gold || box.goal === winSeeds || profile.misses > 0 ? 1 : 0.5
+}
+// A box without a bird always provides at least one first-level upgrade extra.
+export const extraResources = { coins: 30, points: 10 }
+function addBonus(prize) {
+  return {
+    ...prize,
+    coins: prize.coins + extraResources.coins,
+    points: prize.points + extraResources.points,
+    bonus: true,
+  }
+}
+export function previewReward(profile, index) {
+  const prize = rewardAt(index)
+  if (!prize.box) return prize
+  if (profile.unlocked.length === birds.length) return addBonus(prize)
+  const nextBox = index === profile.claimed || (!rewardAt(index - 1).box && index === profile.claimed + 1)
+  const guaranteed = prize.gold || index === 0 || (nextBox && odds(profile, prize) === 1)
+  return { ...prize, chance: guaranteed ? '100%' : nextBox ? '50%' : '50–100%' }
 }
 // Free milestones, claimed in order. Coins and power points are guaranteed.
 // A bird is a bonus selected uniformly from the remaining species.
 export function claim(profile, index, random = Math.random) {
   if (index !== profile.claimed) return null
-  const prize = rewardAt(index)
+  let prize = rewardAt(index)
   if (profile.seeds < prize.goal) return null
   const pool = birds.filter((b) => !owned(profile, b.id))
   if (prize.box && pool.length) {
@@ -65,6 +83,7 @@ export function claim(profile, index, random = Math.random) {
       profile.misses = 0
     } else profile.misses++
   }
+  if (prize.box && prize.bird === undefined) prize = addBonus(prize)
   profile.claimed++
   profile.coins += prize.coins
   profile.points += prize.points

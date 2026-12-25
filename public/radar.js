@@ -187,6 +187,24 @@ export function overlay(canvas, camera, s, me, view, fx, map, touch, watching) {
       text(c, b.name + (p.bot ? '' : ' #' + (p.id + 1)), x, y - 18, w < 580 ? 11 : 13, '#fff')
     box(c, x - n / 2, y - 9, n, 6, 3, '#151931')
     box(c, x - n / 2 + 1, y - 8, ((n - 2) * p.hp) / p.maxHp, 4, 2, p.shield ? '#54f4ff' : '#ff5362')
+    if (!watching && p.id === view.lock) {
+      const lock = project(p.x, altitude(p), p.y)
+      const radius = clamp((h * 18) / d, 13, 39)
+      c.save()
+      c.translate((1 + lock.x) * w * 0.5, (1 - lock.y) * h * 0.5)
+      for (let j = 0; j < 4; j++) {
+        c.rotate(Math.PI / 2)
+        c.beginPath()
+        c.arc(0, 0, radius, 0.37, 1.2)
+        c.strokeStyle = '#302114'
+        c.lineWidth = 4
+        c.stroke()
+        c.strokeStyle = '#ffe550'
+        c.lineWidth = 2.3
+        c.stroke()
+      }
+      c.restore()
+    }
     c.globalAlpha = 1
   }
   for (const e of fx) {
@@ -220,8 +238,8 @@ export function overlay(canvas, camera, s, me, view, fx, map, touch, watching) {
     c.globalAlpha = 1
   }
   if (!watching) {
-    const x = w / 2,
-      y = h / 2
+    const x = (w * (1 + (view.offsetX || 0))) / 2,
+      y = (h * (1 + (view.offsetY || 0))) / 2
     c.save()
     c.translate(x, y)
     for (let i = 0; i < 4; i++) {
