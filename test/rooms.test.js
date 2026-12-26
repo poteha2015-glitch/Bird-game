@@ -13,7 +13,7 @@ async function roomTest(t) {
     for (const socket of clients) socket.terminate()
     server.close()
   })
-  return async (code = '', bird = 0, place = 0) => {
+  return async (code = '', bird = 0, place = 0, mode) => {
     const socket = new WebSocket(url)
     clients.push(socket)
     const inbox = []
@@ -24,7 +24,7 @@ async function roomTest(t) {
       return inbox.splice(0, inbox.findIndex(pred) + 1).at(-1)
     }
     await once(socket, 'open')
-    socket.sendJSON({ type: 'join', bird, place, code })
+    socket.sendJSON({ type: 'join', bird, place, code, mode })
     return socket
   }
 }
@@ -92,5 +92,35 @@ test(
     const landed = await guest.receive((m) => m.units?.[0].landing === 1)
     assert(landed.units[0].motion > 0 && landed.units[0].travel > 0)
     assert.equal(landed.units[0].maxHp, 110)
+  },
+)
+
+test(
+  'The host chooses each team mode. Both peers see the same scores, player teams and goals',
+  { timeout: 8000 },
+  async (t) => {
+    const join = await roomTest(t)
+    for (const mode of ['flocks', 'control']) {
+      const host = await join('', 1, 0, mode)
+      const lobby = await host.receive((m) => m.type === 'lobby')
+      assert.equal(lobby.mode, mode)
+      const guest = await join(lobby.code, 6, 2, 'royale')
+      const waiting = await guest.receive((m) => m.type === 'lobby')
+      assert.equal(waiting.mode, mode)
+      assert.equal(waiting.id, 1)
+      host.sendJSON({ type: 'go' })
+      for (const c of [host, guest]) {
+        assert.equal((await c.receive((m) => m.type === 'start')).mode, mode)
+        const state = await c.receive((m) => m.units)
+        assert.equal(state.mode, mode)
+        assert.deepEqual(state.score, [0, 0])
+        assert.equal(state.units.filter((u) => u.team === 0).length, 10)
+        assert.equal(state.units.filter((u) => u.team === 1).length, 10)
+        assert.equal(state.units[0].respawn, 0)
+        assert.equal(state.units[1].swimming, false)
+      }
+      host.close()
+      guest.close()
+    }
   },
 )

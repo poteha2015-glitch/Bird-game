@@ -1,3 +1,4 @@
+import { allied, controlRadius, zoneTint } from './modes.js'
 import { birds, colors } from './birds.js'
 import { mid, size, distance, center, rocks, clamp } from './world.js'
 import { landscape, disc, box } from './terrain.js'
@@ -62,7 +63,7 @@ function drawBird(c, p, me, tm, watching) {
   const label = mine && !watching ? 'ТЫ' : b.name + (p.bot ? '' : ' #' + (p.id + 1))
   const sz = p.tiny ? 43 : mine ? 84 : 77
   const bob = Math.cos(tm * 4 + p.id * 2) * 2.1
-  const color = mine ? '#40ff6d' : '#ff5164'
+  const color = mine ? '#40ff6d' : allied(me, p) ? '#50dcff' : '#ff5164'
   c.save()
   c.translate(p.x, p.y)
   disc(c, 0, 20, sz * 0.42, '#122b484b', null, 0, sz * 0.17)
@@ -249,9 +250,11 @@ function map(c, s, me, width, height, touch) {
   c.fillStyle = '#0a1a443d'
   c.fillRect(0, 0, size, size)
   disc(c, mid, mid, s.ring, null, '#ffffff', 48)
+  if (s.mode === 'control') disc(c, mid, mid, controlRadius, zoneTint(s, me) + '44', zoneTint(s, me), 40)
   const unit = size / w
   for (const p of s.units)
-    if (p.hp > 0 && me !== p) disc(c, p.x, p.y, unit * 2.65, '#fe5352', '#731842', unit)
+    if (p.hp > 0 && me !== p)
+      disc(c, p.x, p.y, unit * 2.65, allied(me, p) ? '#48deff' : '#fe5352', '#731842', unit)
   disc(c, me.x, me.y, unit * 4.8, '#65ff38', '#102959', unit * 2.5)
   disc(c, me.x, me.y, unit * 5.7, null, '#fff', unit * 1.33)
   c.restore()
@@ -280,6 +283,8 @@ export function render(canvas, world, me, cam, fx, tm, aim, touch, watching) {
   c.scale(zoom, zoom)
   c.translate(-left, -top)
   c.drawImage(landscape(), 0, 0, size, size)
+  if (world.mode === 'control')
+    disc(c, mid, mid, controlRadius, zoneTint(world, me) + '44', zoneTint(world, me), 9)
   const units = world.units.filter((p) => p.hp > 0 && visible(p))
   for (const f of world.fields) if (visible(f, 230)) drawField(c, f, tm)
   for (const i of world.items) if (visible(i)) drawItem(c, i, tm)

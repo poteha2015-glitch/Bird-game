@@ -39,11 +39,11 @@ test('First and gold boxes guarantee a new species. Misses grant an extra upgrad
   assert.equal(p.coins, 90)
   assert.equal(p.points, 20)
   assert.equal(claim(p, 1).coins, 140)
-  assert.equal(odds(p, rewardAt(2)), 0.5)
-  const miss = claim(p, 2, () => 0.5)
+  assert.equal(odds(p, rewardAt(2)), 0.65)
+  const miss = claim(p, 2, () => 0.65)
   assert.equal(miss.bird, undefined)
-  assert.equal(miss.coins, 120)
-  assert.equal(miss.points, 30)
+  assert.equal(miss.coins, 130)
+  assert.equal(miss.points, 40)
   assert.equal(claim(p, 3).points, 60)
   assert.equal(odds(p, rewardAt(4)), 1)
   assert.equal(claim(p, 4, () => 0.99).bird, 28)
@@ -65,8 +65,8 @@ test('Earned boxes stay fair across saves and show the actual chance on the path
 test('Fifteen victories always provide both resources for one fully upgraded bird', () => {
   const p = loadProgress('{"seeds":150}')
   for (let i = 0; i < 15; i++) claim(p, i, () => 0.1)
-  assert.equal(p.coins, 1320)
-  assert.equal(p.points, 405)
+  assert.equal(p.coins, 1410)
+  assert.equal(p.points, 435)
   for (let i = 1; i < 11; i++) assert(upgrade(p, 0))
 })
 test('Every species is attainable, no duplicates, rewards continue after completion', () => {
@@ -104,10 +104,40 @@ test('Permanent upgrades cost both resources and change combat, capped at level 
   w.time = 1
   w.units.length = 2
   const [a, b] = w.units
-  assert.equal(a.hp, Math.round(birds[0].hp * 1.4))
+  assert.equal(a.hp, Math.round(birds[0].hp * 1.2))
   assert.equal(b.maxHp, birds[1].hp)
   Object.assign(a, center)
   Object.assign(b, center, { x: center.x + 120 })
   for (let i = 0; i < 4; i++) step(w, [{ shoot: true }])
-  assert(Math.abs(b.hp - (b.maxHp - 1.4 * birds[0].damage)) < 0.001)
+  assert(Math.abs(b.hp - (b.maxHp - 1.2 * birds[0].damage)) < 0.001)
+})
+
+test('The first chest covers the missing class and a golden chest respects the selected class', () => {
+  for (const kind of ['ground', 'water', 'air']) {
+    const p = loadProgress('{"seeds":50}')
+    const first = claim(p, 0, () => 0.29)
+    assert.equal(birds[first.bird].kind, 'ground')
+    claim(p, 1)
+    assert.equal(previewReward(p, 2).chance, '65%')
+    claim(p, 2, () => 0.64)
+    claim(p, 3)
+    const before = JSON.stringify(p)
+    assert.equal(
+      claim(p, 4, () => 0, 'unknown'),
+      null,
+    )
+    assert.equal(JSON.stringify(p), before)
+    const prize = claim(p, 4, () => 0.5, kind)
+    assert.equal(birds[prize.bird].kind, kind)
+    assert.equal(p.unlocked.length, 6)
+    assert.equal(new Set(p.unlocked).size, 6)
+  }
+  const collected = birds.filter((b) => b.kind === 'water').map((b) => b.id)
+  const p = loadProgress(JSON.stringify({ seeds: 50, claimed: 4, unlocked: collected }))
+  assert.equal(
+    claim(p, 4, () => 0, 'water'),
+    null,
+  )
+  assert.equal(p.claimed, 4)
+  assert.equal(birds[claim(p, 4, () => 0, 'air').bird].kind, 'air')
 })

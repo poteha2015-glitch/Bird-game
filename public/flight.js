@@ -3,7 +3,8 @@ import { posture, sizeFactor } from './gait.js'
 import { environment } from './environment.js'
 import { birds } from './birds.js'
 import { flyingBird, eyes } from './flock.js'
-import { altitude, ground } from './island.js'
+import { controlRadius, zoneTint } from './modes.js'
+import { altitude, ground, mid, plaza } from './island.js'
 import { fieldOfView } from './aim.js'
 import { overlay } from './radar.js'
 import { clamp, distance } from './world.js'
@@ -15,6 +16,7 @@ const orb = new T.IcosahedronGeometry(1, 1)
 const shard = new T.OctahedronGeometry(1)
 const crescent = new T.TorusGeometry(1, 0.125, 5, 16, Math.PI * 1.12)
 const rainbow = ['#ff7044', '#ffcb32', '#59ed78', '#66ecff', '#b3acff']
+const boundary = new T.CylinderGeometry(1, 1, 1, 80, 1, true)
 const ring = new T.TorusGeometry(1, 0.039, 6, 40)
 const halo = new T.RingGeometry(0.9, 1, 36)
 const shaft = new T.CylinderGeometry(1, 1, 1, 40, 1, true)
@@ -156,6 +158,32 @@ function build() {
       camera.rotation.set(pitch, -facing - Math.PI / 2, -sway * 0.004, 'YXZ')
       landscape.update(camera, world, t)
       cursor = 0
+      if (world.mode === 'control') {
+        const color = zoneTint(world, me)
+        const floor = part(disc, new T.Vector3(mid, plaza + 2, mid), color, 0.18)
+        floor.scale.setScalar(controlRadius)
+        floor.rotation.x = -Math.PI / 2
+        const wall = part(boundary, new T.Vector3(mid, plaza + 92, mid), color, 0.085)
+        wall.scale.set(controlRadius, 184, controlRadius)
+        for (const dy of [6, 182]) {
+          const band = part(boundary, new T.Vector3(mid, plaza + dy, mid), color, 0.86)
+          band.scale.set(controlRadius, dy === 6 ? 11 : 3, controlRadius)
+        }
+        for (let i = 0; i < 12; i++) {
+          const a = (i * Math.PI) / 6
+          const marker = part(
+            shard,
+            new T.Vector3(
+              mid + controlRadius * Math.cos(a),
+              plaza + 182 + 4 * Math.sin(t * 3 + i),
+              mid + controlRadius * Math.sin(a),
+            ),
+            color,
+            0.88,
+          )
+          marker.scale.set(6, 13, 6)
+        }
+      }
       for (const entry of cache) if (entry) entry.root.visible = false
       for (const p of world.units) {
         if (p.hp <= 0) continue
@@ -166,6 +194,12 @@ function build() {
         shade.rotation.x = -Math.PI / 2
         shade.scale.set((28 - 13 * p.landing) * sizeFactor(p), (16 + 4 * p.landing) * sizeFactor(p), 1)
         shade.rotation.z = -p.angle - Math.PI / 2
+        if (p.swimming) {
+          const ripple = part(ring, new T.Vector3(x, 3, z), 0xbfffff, 0.68)
+          ripple.scale.set(24 + Math.sin(4 * t), 31 + 2 * Math.cos(t * 4), 10)
+          ripple.rotation.x = -Math.PI / 2
+          ripple.rotation.z = shade.rotation.z
+        }
         if (p.id === me.id || distance(me, p) > (software ? 1030 : 1720)) continue
         let obj = cache[p.id]
         if (!obj || obj.kind !== p.bird) {

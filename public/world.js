@@ -1,6 +1,16 @@
+import {
+  allied,
+  controlRadius,
+  modeKey,
+  modes,
+  respawnTime,
+  teamFor,
+  teamSpawn,
+  updateTeams,
+} from './modes.js'
 import { validLevel, powerScale } from './progress.js'
 import { gaits, sizeFactor } from './gait.js'
-import { birds, limit } from './birds.js'
+import { birds, limit, flightSpeed } from './birds.js'
 
 import { size, mid, arena, biome, altitude, height, ground, coverHeight, landmarks } from './island.js'
 export { size, mid, arena, biome }
@@ -58,11 +68,29 @@ function move(p, dx, dy, spawn = false) {
   p.y = clamp(p.y, radius, size - radius)
 }
 
-export function start(players, random = Math.random) {
+function spawn(s, p) {
+  const [x, y] = teamSpawn(p, s.baseSide)
+  Object.assign(p, {
+    x: mid + x,
+    y: mid + y,
+    angle: Math.atan2(-y, -x),
+    bearing: Math.atan2(-y, -x),
+    vx: 0,
+    vy: 0,
+  })
+  move(p, 0, 0, true)
+}
+
+export function start(players, random = Math.random, mode = 'royale') {
+  mode = modeKey(mode)
   if (!players.length || players.length > limit) throw Error('Нужно от 1 до 20 игроков')
   const s = {
     time: -3,
-    ring: 2550,
+    mode,
+    ...(mode !== 'royale'
+      ? { baseSide: random() < 0.5 ? -1 : 1, score: [0, 0], hold: [0, 0], occupants: [0, 0], control: -1 }
+      : {}),
+    ring: mode === 'royale' ? 2550 : 1020,
     units: [],
     shots: [],
     fields: [],
@@ -75,7 +103,13 @@ export function start(players, random = Math.random) {
   const slots = [[], [], [], []]
   for (let i = 0; i < limit; i++) {
     const human = players[i]
-    const b = human ? birds[human.bird] : pool.splice(Math.floor(random() * pool.length), 1)[0]
+    // Give each team the same bot matchups. A human slot always keeps its bird.
+    const counterpart = s.score && i % 2 ? s.units[i - 1] : null
+    const b = human
+      ? birds[human.bird]
+      : counterpart
+        ? birds[counterpart.bird]
+        : pool.splice(Math.floor(random() * pool.length), 1)[0]
     const requested = human?.place ?? i % 4
     let zone = requested
     while (slots[zone].length >= 5) zone = (zone + 1) % 4
@@ -83,10 +117,13 @@ export function start(players, random = Math.random) {
     slots[zone].push(i)
     const a = [Math.PI, Math.PI * 1.5, Math.PI / 2, 0][zone] + ((slot + 0.5) * Math.PI) / 10
     const d = slot % 2 === 0 ? 965 : 1300
-    const powerLevel = validLevel(human?.powerLevel)
+    const powerLevel = validLevel(human?.powerLevel ?? counterpart?.powerLevel)
     const maxHp = Math.round(b.hp * powerScale(powerLevel))
     const p = {
       id: i,
+      team: s.score ? teamFor(i) : null,
+      respawn: 0,
+      swimming: false,
       bird: b.id,
       bot: !human,
       x: mid + Math.cos(a) * d,
@@ -120,9 +157,12 @@ export function start(players, random = Math.random) {
       level: 0,
       flash: 0,
     }
-    move(p, 0, 0, true)
+    if (s.score) spawn(s, p)
+    else move(p, 0, 0, true)
     s.units.push(p)
   }
+  // Timed matches start from equal bases, without random damage boosts.
+  if (s.score) return s
   for (let i = 0; i < 42; i++) {
     const item = { x: 100 + random() * (size - 200), y: 100 + random() * (size - 200), heal: i % 3 === 0 }
     if (distance(item, center) > arena + 30 && rocks.every((r) => distance(item, r) > r.r + 35))
@@ -150,14 +190,15 @@ function heal(s, p, n) {
   }
 }
 function damage(s, p, amount, owner) {
-  if (p.hp <= 0 || (owner && p.shield > 0)) return 0
+  if (p.hp <= 0 || (owner && (p.shield > 0 || allied(owner, p)))) return 0
   if (owner) {
-    amount *= (owner.bot ? 0.63 : 1) * (1 + owner.level * 0.095) * powerScale(owner.powerLevel)
-    if (p.mark > 0 && p.hunter === owner.id) amount *= 2
+    amount *= (owner.bot ? 0.73 : 1) * (1 + owner.level * 0.05) * powerScale(owner.powerLevel)
+    if (birds[p.bird].kind === 'ground' && p.landing > 0.9) amount *= 0.88
+    if (p.mark > 0 && p.hunter === owner.id) amount *= 1.4
   }
   const taken = Math.min(amount, p.hp)
   p.hp -= taken
-  p.hurt = 4
+  p.hurt = birds[p.bird].kind === 'water' ? 3 : 4
   p.flash = 0.135
   if (amount >= 3) effect(s, p, 'hit', Math.round(taken))
   if (p.hp <= 0) {
@@ -167,18 +208,27 @@ function damage(s, p, amount, owner) {
       p.shield = 1
       effect(s, p, 'heal', 55)
     } else {
-      p.rank = 1 + s.units.filter((u) => u.hp > 0).length
+      if (s.score) {
+        p.respawn = respawnTime
+        if (owner && s.mode === 'flocks' && !s.decided) {
+          s.score[owner.team]++
+          if (s.score[owner.team] >= modes.flocks.goal) s.decided = true
+        }
+      } else p.rank = 1 + s.units.filter((u) => u.hp > 0).length
       if (owner) owner.kills++
       p.killer = owner?.bird ?? -1
       effect(s, p, 'out', p.bird)
-      s.items.push({ x: p.x, y: p.y, heal: false })
+      if (!s.score) s.items.push({ x: p.x, y: p.y, heal: false })
     }
   }
   return taken
 }
-function nearby(s, p, r) {
+function nearby(s, p, r, owner = p) {
   return s.units
-    .filter((u) => u !== p && u.hp > 0 && distance(p, u) <= r)
+    .filter(
+      (u) =>
+        u !== p && u !== owner && !allied(owner, u) && u.hp > 0 && !u.spawnShield && distance(p, u) <= r,
+    )
     .sort((a, b) => distance(a, p) - distance(b, p))
 }
 function shoot(s, p, a, damage, speed = 675, range = 570, style = 'basic', track) {
@@ -228,11 +278,11 @@ export function cast(s, p, a) {
   }
   switch (k) {
     case 0:
-      burst(7, a, 0.145, 24, 830, 660, 'fire')
+      burst(7, a, 0.145, 12, 830, 660, 'fire')
       break
     case 1:
-      p.shield = 3
-      area(260, (t) => (t.slow = 3))
+      p.shield = 2
+      area(260, (t) => (t.slow = 2))
       break
     case 2: {
       const prev = { x: p.x, y: p.y },
@@ -257,11 +307,11 @@ export function cast(s, p, a) {
       let prev = p
       const seen = new Set([p])
       for (let i = 0; i < 4; i++) {
-        const t = nearby(s, prev, i ? 360 : 620).find((u) => !seen.has(u))
+        const t = nearby(s, prev, i ? 360 : 620, p).find((u) => !seen.has(u))
         if (!t) break
         seen.add(t)
         effect(s, t, 'arc', k, prev)
-        damage(s, t, 40 - i * 4, p)
+        damage(s, t, 34 - i * 4, p)
         prev = t
       }
       break
@@ -287,17 +337,17 @@ export function cast(s, p, a) {
       field(115, 20)
       break
     case 10:
-      burst(12, a, 0.115, 13, 710, 305, 'fire')
+      burst(12, a, 0.115, 8, 710, 305, 'fire')
       break
     case 11:
       p.haste = 4
       break
     case 12:
-      for (let i = -1; i <= 1; i++) shoot(s, p, a + i * 0.62, 17, 495, 825, 'mail', target?.id)
+      for (let i = -1; i <= 1; i++) shoot(s, p, a + i * 0.62, 14, 495, 825, 'mail', target?.id)
       break
     case 13:
       area(230, (t) => {
-        if (Math.cos(a - Math.atan2(t.y - p.y, t.x - p.x)) > 0.45) damage(s, t, 68, p)
+        if (Math.cos(a - Math.atan2(t.y - p.y, t.x - p.x)) > 0.45) damage(s, t, 53, p)
       })
       break
     case 14:
@@ -320,7 +370,7 @@ export function cast(s, p, a) {
       p.rapid = 3
       break
     case 19:
-      burst(24, a, Math.PI / 12, 32, 755, 590, 'fan')
+      burst(24, a, Math.PI / 12, 18, 755, 590, 'fan')
       break
     case 20: {
       const d = Math.min(265, target ? distance(p, target) : 265)
@@ -333,7 +383,9 @@ export function cast(s, p, a) {
       break
     }
     case 21:
-      s.shots = s.shots.filter((q) => q.owner === p.id || distance(q, p) > 580)
+      s.shots = s.shots.filter(
+        (q) => q.owner === p.id || allied(p, s.units[q.owner]) || distance(q, p) > 580,
+      )
       p.haste = 2
       p.shield = 0.7
       break
@@ -373,12 +425,14 @@ function updateFields(s) {
     f.pulse -= tick
     const p = s.units[f.owner]
     if (f.kind === 23 && distance(p, f) <= f.r) heal(s, p, 13 * tick)
-    const targets = s.units.filter((t) => t !== p && t.hp > 0 && distance(t, f) <= f.r)
+    const targets = s.units.filter(
+      (t) => t !== p && !allied(t, p) && !t.spawnShield && t.hp > 0 && distance(t, f) <= f.r,
+    )
     for (const t of targets) {
       if (f.kind === 8 && f.pulse <= 0) damage(s, t, 8, p)
       if (f.kind === 15) {
         t.slow = 0.45
-        if (f.pulse <= 0) damage(s, t, 5, p)
+        if (f.pulse <= 0) damage(s, t, 4, p)
       }
       if (f.kind === 29) {
         push(t, f, -Math.min(distance(t, f), 180 * tick))
@@ -388,7 +442,7 @@ function updateFields(s) {
         damage(s, t, 62, p)
         f.ttl = 0
       }
-      if (f.kind === 28 && f.ttl <= 0) damage(s, t, 72, p)
+      if (f.kind === 28 && f.ttl <= 0) damage(s, t, 56, p)
     }
     if (f.pulse <= 0) f.pulse = 0.4
     if (f.ttl <= 0 && (f.kind === 28 || f.kind === 9)) effect(s, f, 'cast', f.kind)
@@ -418,7 +472,7 @@ export function basic(s, p, angle) {
       }
       break
     case 3:
-      spread(3, 0.105)
+      for (let i = -1; i <= 1; i++) shot(i * 0.077, { damage: i === 0 ? b.damage : 5 })
       break
     case 5:
       shot(0, { pierce: true })
@@ -430,7 +484,7 @@ export function basic(s, p, angle) {
       break
     }
     case 10:
-      spread(5, 0.16)
+      for (let i = -2; i <= 2; i++) shot(i * 0.137, { damage: i === 0 ? b.damage : 5 })
       break
     case 12: {
       const lock = nearby(s, p, b.range).find(
@@ -446,14 +500,14 @@ export function basic(s, p, angle) {
       shot(0, { pierce: true })
       break
     case 15:
-      spread(2, 0.13)
+      spread(2, 0.1)
       break
     case 18:
     case 26:
       for (let j = 0; j < (k === 18 ? 3 : 2); j++) shot(0, { delay: j * 0.095 })
       break
     case 19:
-      spread(7, 0.158)
+      for (let i = -3; i <= 3; i++) shot(i * 0.119, { damage: i === 0 ? b.damage : 3 })
       break
     case 20:
       shot(0, { damage: b.damage * (p.combo ? 1 : 2), width: p.combo ? 2 : 23 })
@@ -481,20 +535,20 @@ function impact(s, q, p, target) {
         damage(s, t, q.damage * 0.7, p)
   }
   if (!target) return
-  const hit = damage(s, target, q.damage * (k === 24 ? 1 + q.age * 1.6 : 1), p)
+  const hit = damage(s, target, q.damage * (k === 24 ? 1 + Math.min(0.68, q.age * 1.12) : 1), p)
   if (hit > 0) {
-    if (k === 1 || k === 15) target.slow = k === 1 ? 0.6 : 0.38
+    if (k === 1 || k === 15) target.slow = k === 1 ? 0.45 : 0.29
     if (k === 0 || k === 8) {
       target.dot = k === 0 ? 1 : 2
       target.burn = p.id
     }
-    if (k === 7) push(target, p, 52)
+    if (k === 7) push(target, p, 32)
     if (k === 25) heal(s, p, hit * 0.27)
     if (k === 4) {
-      const another = nearby(s, target, 230).find((u) => u !== p)
+      const another = nearby(s, target, 230, p).find((u) => u !== p)
       if (another) {
         effect(s, another, 'arc', k, target)
-        damage(s, another, 9, p)
+        damage(s, another, 7, p)
       }
     }
   }
@@ -526,14 +580,22 @@ function updateShots(s) {
       if (q.age > 0.91) return false
     }
     if (k === 23 && q.age >= 0.3) {
-      for (const da of [-0.135, 0, 0.135])
-        splits.push({ ...q, kind: undefined, a: q.a + da, speed: q.speed * 1.33, id: s.next++ })
+      for (const da of [-0.16, 0, 0.16])
+        splits.push({
+          ...q,
+          kind: undefined,
+          damage: da === 0 ? q.damage : 5,
+          a: q.a + da,
+          speed: q.speed * 1.33,
+          id: s.next++,
+        })
       effect(s, q, 'spark', k)
       return false
     }
-    if (k === 28 && q.age > 0.49) {
+    if (k === 28 && q.age > 0.57) {
       if (!q.back) {
         q.back = true
+        q.damage *= 0.5
         q.hit = []
       }
       q.a = Math.atan2(p.y - q.y, p.x - q.x)
@@ -574,7 +636,7 @@ function updateShots(s) {
       return false
     }
     for (const t of s.units) {
-      if (t === p || t.hp <= 0 || q.hit?.includes(t.id)) continue
+      if (t === p || allied(t, p) || t.hp <= 0 || q.hit?.includes(t.id)) continue
       if (Math.hypot(distance(q, t), q.h - altitude(t)) < (t.tiny > 0 ? 23 : 38) + (q.width || 0)) {
         impact(s, q, p, t)
         effect(s, q, 'spark', p.bird)
@@ -596,7 +658,9 @@ function ai(s, p, target) {
   const wander = Math.sin(t * 1.6 + p.drift) * 0.78
   let direction = Math.atan2(mid - p.y, mid - p.x) + wander
   const rush = [7, 8, 9, 10, 13, 14, 20].includes(p.bird)
-  if (!nearRing && target && dist < 790) {
+  if (s.mode === 'control' && toCenter > controlRadius * 0.74) {
+    direction = Math.atan2(mid - p.y, mid - p.x) + wander * 0.31
+  } else if (!nearRing && target && dist < 790) {
     direction =
       a + (dist < (rush ? 135 : 315) ? 1.72 * Math.sign(Math.cos(t * 0.56 + p.drift)) : 0) + wander * 0.6
   }
@@ -611,12 +675,18 @@ function ai(s, p, target) {
   }
   const walk =
     !nearRing &&
-    (Math.sin(t * 0.44 + p.id * 2.36) < -0.49 || (target?.landing > 0.85 && p.id % 2 === 0)) &&
+    (Math.sin(t * 0.44 + p.id * 2.36) <
+      (birds[p.bird].kind === 'ground'
+        ? 0.37
+        : birds[p.bird].kind === 'water' && height(p.x, p.y) < 0
+          ? 0.92
+          : -0.54) ||
+      (target?.landing > 0.85 && (s.score ? Math.floor(p.id / 2) : p.id) % 2 === 0)) &&
     !obstacle
   const aim = a + Math.sin(4 * t + p.drift) * 0.18
   p.think -= tick
   const use = p.think <= 0 && t > 4 && dist < (rush ? 198 : 470)
-  if (use) p.think = 2 + Math.random() * 3
+  if (use) p.think = 2 + (1 + Math.sin(p.drift + t)) * 1.5
   return {
     x: Math.cos(direction) * 0.77,
     y: Math.sin(direction) * 0.77,
@@ -643,13 +713,41 @@ const countdowns = [
   'flash',
   'mark',
 ]
+function returnToBase(s, p) {
+  for (const key of countdowns) if (key !== 'cd') p[key] = 0
+  Object.assign(p, {
+    hp: p.maxHp,
+    respawn: 0,
+    shield: 1.6,
+    spawnShield: true,
+    level: 0,
+    lift: 0,
+    landing: 0,
+    swimming: false,
+    travel: 0,
+    motion: 0,
+    pitch: 0,
+    dot: 0,
+    combo: 0,
+    killer: undefined,
+  })
+  spawn(s, p)
+}
 export function step(s, inputs) {
   if (s.end) return
   s.time += tick
   if (s.time < 0) return
-  s.ring = clamp(2200 - (s.time - 3) * 29, 0, 2550)
+  if (!s.score) s.ring = clamp(2200 - (s.time - 3) * 29, 0, 2550)
   for (const p of s.units) {
-    if (p.hp <= 0) continue
+    if (p.hp <= 0) {
+      if (s.score) {
+        p.respawn = Math.max(0, p.respawn - tick)
+        p.cd = Math.max(0, p.cd - tick)
+        if (inputs[p.id]) inputs[p.id].tap = inputs[p.id].power = false
+        if (p.respawn < 1e-6) returnToBase(s, p)
+      }
+      continue
+    }
     for (const key of countdowns) if (p[key] > 0) p[key] = Math.max(0, p[key] - tick)
     if (p.dot > 0) {
       const owner = s.units[p.burn]
@@ -664,19 +762,29 @@ export function step(s, inputs) {
     // Only the simulation advances the stride. Respect collisions, movement
     // debuffs and roots rather than animating a bird against a wall.
     const mobile = p.stun <= 0 && p.root <= 0
-    const walking = !!input.walk && !input.high && height(p.x, p.y) >= 0
+    const water = height(p.x, p.y) < 0
+    const walking = !!input.walk && !input.high && (!water || b.kind === 'water')
     const high = input.high && p.landing === 0
     const descend = walking && p.lift === 0
-    p.lift = clamp(p.lift + (high ? 1 : -1) * tick * 1.12, 0, 1)
+    p.lift = clamp(p.lift + (high ? 1 : -1) * tick * (b.kind === 'air' ? 1.5 : 1.12), 0, 1)
     p.landing = clamp(p.landing + (descend ? 1 : -1) * tick * 1.82, 0, 1)
     const stride = gaits[p.bird].stride
-    const speed = b.speed + (Math.min(b.speed * 0.52, stride * 2.85) - b.speed) * p.landing
+    const swimming = water && b.kind === 'water' && p.landing > 0
+    const flying = flightSpeed(b)
+    const walkSpeed = swimming
+      ? b.speed * 0.96
+      : b.kind === 'ground'
+        ? b.speed * 0.78
+        : Math.min(b.speed * 0.52, stride * 2.85)
+    const speed = flying + (walkSpeed - flying) * p.landing
     const scale =
       (speed * tick * (p.haste > 0 ? 1.85 : p.tiny > 0 ? 1.38 : p.slow > 0 ? 0.4 : 1)) /
       Math.max(1, Math.hypot(x, y))
     const ox = p.x,
       oy = p.y
     move(p, mobile ? x * scale : 0, mobile ? y * scale : 0)
+    // Crossing the shoreline changes the stance immediately for the renderer.
+    p.swimming = p.landing > 0 && b.kind === 'water' && height(p.x, p.y) < 0
     p.vx = mobile ? clamp((p.x - ox) / tick, -speed * 2, speed * 2) : 0
     p.vy = mobile ? clamp((p.y - oy) / tick, -speed * 2, speed * 2) : 0
     const moved =
@@ -695,22 +803,26 @@ export function step(s, inputs) {
       if (ax || ay) p.angle = Math.atan2(ay, ax)
       else if (target && distance(target, p) < 650) p.angle = Math.atan2(target.y - p.y, target.x - p.x)
       else if (x || y) p.angle = Math.atan2(y, x)
+      if (p.spawnShield && (p.shield <= 0 || power || firing || input.tap)) {
+        p.shield = 0
+        p.spawnShield = false
+      }
       if (power) cast(s, p, p.angle)
       if ((firing || input.tap) && p.fire <= 0) {
         const angle =
           input.tap && (input.tx || input.ty) ? Math.atan2(input.ty ?? 0, input.tx ?? 0) : p.angle
         basic(s, p, angle)
-        p.fire = b.interval * (p.bot ? 1.8 : 1) * (p.rapid > 0 ? 0.33 : 1)
+        p.fire = b.interval * (p.bot ? 1.55 : 1) * (p.rapid > 0 ? 0.5 : 1)
       }
     }
     input.power = false
     input.tap = false
     if (distance(p, center) > s.ring || s.ring <= 0) damage(s, p, (s.ring <= 0 ? 85 : 18) * tick)
-    else if (p.hurt <= 0) heal(s, p, 5 * tick)
+    else if (p.hurt <= 0) heal(s, p, (p.swimming ? 8 : 5) * tick)
     if (p.hp <= 0) continue
     for (let i = s.items.length - 1; i >= 0; i--) {
       const item = s.items[i]
-      if (distance(p, item) > 51 || (item.heal ? p.hp >= p.maxHp : p.level >= 8)) continue
+      if (distance(p, item) > 51 || (item.heal ? p.hp >= p.maxHp : p.level >= 5)) continue
       if (item.heal) heal(s, p, 32)
       else {
         p.level++
@@ -729,6 +841,7 @@ export function step(s, inputs) {
   }
   updateShots(s)
   updateFields(s)
+  if (s.score) return updateTeams(s, (p) => distance(p, center) <= controlRadius, tick)
   const alive = s.units.filter((u) => u.hp > 0)
   if (alive.length <= 1) {
     s.end = true

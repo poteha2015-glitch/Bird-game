@@ -10,9 +10,12 @@ import {
   rewardAt,
   titleFor,
   previewReward,
+  remaining,
+  levelBonus,
   powerScale,
 } from './progress.js'
-import { birds, places, limit } from './birds.js'
+import { modes, modeKey, teamFor, teamNames } from './modes.js'
+import { birds, places, limit, kinds, flightSpeed } from './birds.js'
 import { asset } from './asset.js'
 import { icon } from './icons.js'
 import { runBattle, stopBattle, beep } from './play.js'
@@ -37,7 +40,8 @@ function save(k, v) {
 const progress = loadProgress(read('progress'))
 const persist = () => save('progress', JSON.stringify(progress))
 let selected = Number(read('chosen') ?? 1),
-  place = Number(read('location') ?? 0)
+  place = Number(read('location') ?? 0),
+  mode = modeKey(read('mode'))
 if (!owned(progress, selected)) selected = 1
 if (!places[place]) place = 0
 let muted = read('muted') === 'true',
@@ -73,19 +77,48 @@ function popup(title, body, close = true) {
   if (!modal.open) modal.showModal()
   modal.scrollTop = 0
 }
+const kindLabel = (kind, plural = false) =>
+  `<span class="kind ${kind}">${icon(kinds[kind].icon)}${plural ? kinds[kind].name : kinds[kind].single}</span>`
+function chooseMode() {
+  popup(
+    'Режим боя',
+    `<div class="modeCards">${Object.entries(modes)
+      .map(
+        ([key, m]) =>
+          `<button data-mode="${key}" aria-pressed="${mode === key}">
+    <span class="modeArt">${img(m.art[0])}${img(m.art[1])}${icon(m.icon)}</span>
+    <span class="ruleText"><small>${m.format} · ${m.duration ? m.duration + ' с' : '20 птиц'}</small><b>${m.name}</b>
+    <span>${m.hint}</span></span>${mode === key ? icon('check') : ''}</button>`,
+      )
+      .join('')}</div>
+    <p class="rules">В командных боях ты возвращаешься через 3 с. Когда время истечёт, победит стая с бо́льшим счётом.</p>`,
+  )
+  for (const el of modal.querySelectorAll('[data-mode]'))
+    el.onclick = () => {
+      mode = el.dataset.mode
+      save('mode', mode)
+      sound(700)
+      modal.close()
+      lobby()
+    }
+}
 function help() {
   popup(
     'Как играть',
     `<div class="helptext">
     <h3>Шедевр · 20 птиц</h3>
     <p>Побеждает последняя птица на карте. Лети к каменному кругу в центре. За красной границей ты теряешь здоровье.</p>
-    <h3>Путь к славе</h3><p>За первое место ты получаешь 10 семечек. Открой «Путь к славе», чтобы забрать награды. Новые птицы появляются в бесплатных ящиках. Нажми «Уровень» для улучшения за монеты и очки силы. Прогресс хранится в этом браузере.</p>
+    <h3>Битва стай и Захват круга</h3><p>Две стаи по 10 птиц, бой до 90 с. Синие метки — союзники. В «Битве стай» побеждает первая команда с 25 очками за выбитых врагов. В «Захвате круга» держите численный перевес в центре 30 секунд в сумме. После поражения возвращаешься в бой через 3 с.</p>
+    <h3>Виды птиц</h3>${Object.values(kinds)
+      .map((k) => `<p><b>${k.name}</b> · ${k.info}</p>`)
+      .join('')}
+    <h3>Путь к славе</h3><p>За победу ты получаешь 10 семечек. За 2–5-е место в «Шедевре» или ничью — 5. При поражении стаи получишь 2 семечка, если выбил соперника или провёл в круге 3 с. Открой «Путь к славе», чтобы забрать награды. Новые птицы появляются в бесплатных сундуках. Нажми «Уровень» для улучшения за монеты и очки силы. Прогресс хранится в этом браузере.</p>
     <h3>Управление</h3>
     <p>На телефоне двигайся левым джойстиком. Проведи пальцем по небу, чтобы осмотреться. Зажми красную кнопку, чтобы стрелять по цели в жёлтой рамке. Для ручного прицеливания потяни кнопку в сторону. Камера при этом не поворачивается. Жёлтая кнопка включает способность.</p>
     <p>На компьютере двигайся на WASD. Стрелками поворачивай голову. Для прицельного огня зажми левую кнопку мыши и веди прицел, для автоатаки держи пробел. E или правая кнопка — способность.</p>
-    <p>Нажми «Сесть» или G над сушей, затем двигайся как обычно. Нажми «Взлететь» или G, чтобы вернуться в воздух. Над водой птица взлетает сама.</p>
+    <p>Нажми «Сесть» или G над сушей, затем двигайся как обычно. Нажми «Взлететь» или G, чтобы вернуться в воздух. Над водой водные птицы могут плавать, остальные взлетают сами.</p>
     <p>F или кнопка «Выше» меняет высоту. Нажми M или коснись мини-карты, чтобы увидеть остров.</p>
-    <h3>Усиления</h3><p>Золотые бонусы увеличивают урон, зелёные восстанавливают здоровье. Уйди из-под огня на 4 секунды, чтобы начать лечиться.</p>
+    <h3>Усиления</h3><p>Золотые бонусы увеличивают урон, зелёные восстанавливают здоровье. Можно подобрать до пяти усилений по 5% за бой. Водные птицы начинают лечиться через 3 с без урона, остальные — через 4 с.</p>
     </div>${button('ok', 'Понятно', null, 'primary')}`,
   )
   $('#ok').onclick = () => modal.close()
@@ -108,7 +141,7 @@ function choose() {
         (b) => `
       <button class="card" data-p="${b.palette}" aria-pressed="${selected === b.id}" title="${b.info}">
         <span class="card-inner"><span class="rays"></span><span class="specks"></span>${sparkles}
-          <span class="art">${img(b.id)}</span>
+          <span class="art">${img(b.id)}</span>${kindLabel(b.kind)}
           <span class="card-text"><span class="birdname">${b.name}</span>${ability(b)}</span>
         </span><span class="tick">${icon('check')}</span>
       </button>`,
@@ -129,7 +162,10 @@ function choose() {
 }
 const resources = (coins, points) =>
   `<span class="stock">${coins ? icon('coin') + coins : ''} ${points ? icon('power') + points : ''}</span>`
-const chest = (gold) => `<svg class="chest" viewBox="0 0 100 90" aria-hidden="true">
+const chest = (
+  gold,
+  silver = false,
+) => `<svg class="chest ${silver ? 'silver' : ''}" viewBox="0 0 100 90" aria-hidden="true">
 <g stroke="#122347" stroke-width="4" stroke-linejoin="round"><path fill="${gold ? '#db7423' : '#5633b4'}" d="M8 32q0-18 17-18h50q17 0 17 18v41q0 8-8 8H16q-8 0-8-8Z"/>
 <path d="M6 38Q6 10 22 10h56q16 0 16 28v8H6Z" fill="${gold ? '#ffe947' : '#49c8fe'}"/>
 <path fill="none" stroke="#fff9" d="M17 25q2-9 10-9h41"/>
@@ -141,16 +177,27 @@ const chest = (gold) => `<svg class="chest" viewBox="0 0 100 90" aria-hidden="tr
 function collection() {
   popup(
     'Птицы · ' + progress.unlocked.length + ' / 30',
-    `<div class="collection">${birds
+    `<div class="filters"><button data-filter="all" aria-pressed="true">Все</button>${Object.keys(kinds)
+      .map((k) => `<button data-filter="${k}" aria-pressed="false">${kindLabel(k, true)}</button>`)
+      .join('')}</div>
+    <div class="collection">${birds
       .map((b) => {
         const open = owned(progress, b.id)
-        return `<button class="mini ${open ? '' : 'locked'}" data-p="${b.palette}" data-id="${b.id}">
+        return `<button class="mini ${open ? '' : 'locked'}" data-p="${b.palette}" data-id="${b.id}" data-kind="${b.kind}">
       ${img(b.id)}<b>${b.name}</b>${!open ? icon('lock') : b.id === selected ? icon('check') : ''}
-      <small>${open ? 'Ур. ' + progress.levels[b.id] + (canUpgrade(progress, b.id) ? ' ↑' : '') : 'В ящиках'}</small>
+      <small>${open ? 'Ур. ' + progress.levels[b.id] + (canUpgrade(progress, b.id) ? ' ↑' : '') : 'В сундуках'}</small>
     </button>`
       })
       .join('')}</div>`,
   )
+  for (const filter of modal.querySelectorAll('[data-filter]'))
+    filter.onclick = () => {
+      for (const f of modal.querySelectorAll('[data-filter]'))
+        f.setAttribute('aria-pressed', String(f === filter))
+      for (const el of modal.querySelectorAll('.mini'))
+        el.hidden = filter.dataset.filter !== 'all' && el.dataset.kind !== filter.dataset.filter
+      modal.scrollTop = 0
+    }
   for (const el of document.querySelectorAll('.mini')) el.onclick = () => detail(+el.dataset.id)
 }
 function detail(id) {
@@ -164,20 +211,21 @@ function detail(id) {
     b.name,
     `<div class="detail" data-p="${b.palette}">
       ${img(b.id)}<div><h3>${b.species} ${open ? '· Ур. ' + lev : ''}</h3>
+      <p class="kindInfo">${kindLabel(b.kind)} ${kinds[b.kind].info}</p>
       <section class="basic"><b>${icon('target')} ${b.attack}</b><p>${b.description}</p></section>
       ${ability(b)}<p>${b.info} Перезарядка — ${b.cd} с.</p>
-      <div class="stats"><span>${icon('heart')} ${stat(b.hp)}</span><span>${icon('target')} ${damage}</span><span>${icon('wind')} ${b.speed}</span></div></div></div>
+      <div class="stats"><span>${icon('heart')} ${stat(b.hp)}</span><span>${icon('target')} ${damage}</span><span>${icon('wind')} ${Math.round(flightSpeed(b))}</span></div></div></div>
       <button class="modelButton" id="detail3d">${icon('cube')} 3D-модель</button>
       ${
         open
           ? price
             ? `<div class="training">
-        <p>Уровень ${lev + 1} · +4% к базовому здоровью и урону</p>
+        <p>Уровень ${lev + 1} · +${levelBonus}% к базовому здоровью и урону</p>
         <button id="upgrade" class="blue" ${canUpgrade(progress, id) ? '' : 'disabled'}>Улучшить ${resources(price.coins, price.points)}</button>
         <p>В наличии ${icon('coin')} ${progress.coins} &nbsp; ${icon('power')} ${progress.points}</p>
       </div>`
             : '<strong>Максимальный уровень</strong>'
-          : '<p>Эта птица может выпасть из ящика на «Пути к славе».</p>'
+          : '<p>Эта птица может выпасть из сундука на «Пути к славе».</p>'
       }
       <div class="actions">${button('back', 'Все птицы', 'back')}${open ? button('confirm', 'Выбрать', 'check', 'primary') : button('toPath', 'Путь к славе', 'cup', 'primary')}</div>`,
   )
@@ -206,9 +254,9 @@ function path() {
       current = index === progress.claimed
     return `<div class="milestone ${done ? 'done' : current ? 'current' : ''}">
     <strong>${icon('seed')} ${r.goal}</strong>
-    ${r.box ? chest(r.gold) : icon(r.icon)}
+    ${r.box ? chest(r.gold, r.silver) : icon(r.icon)}
     <b>${r.name}</b>${resources(r.coins, r.points)}
-    <small>${done ? 'Получено' : r.box && progress.unlocked.length < 30 ? r.chance + ' на птицу' : current ? 'Следующая награда' : ''}</small></div>`
+    <small>${done ? 'Получено' : r.box && progress.unlocked.length < 30 ? (index === 0 ? 'Наземная · 100%' : r.gold ? 'Выбор вида · 100%' : r.chance + ' на птицу') : current ? 'Следующая награда' : ''}</small></div>`
   })
   popup(
     'Путь к славе',
@@ -216,9 +264,9 @@ function path() {
     <div class="road">${steps.join('')}</div>
     <div class="pathNav">
     <button id="pathLeft" class="tool" aria-label="Назад">${icon('back')}</button>
-    <button id="claim" class="primary" ${ready ? '' : 'disabled'}>${ready ? (next.box ? 'Открыть ящик' : 'Забрать') : 'Ещё ' + (next.goal - progress.seeds) + ' ' + icon('seed')}</button>
+    <button id="claim" class="primary" ${ready ? '' : 'disabled'}>${ready ? (next.box ? 'Открыть сундук' : 'Забрать') : 'Ещё ' + (next.goal - progress.seeds) + ' ' + icon('seed')}</button>
     <button id="pathRight" class="tool" aria-label="Дальше">${icon('back')}</button></div>
-    <p class="rules">${progress.unlocked.length === 30 ? 'Коллекция собрана! Каждый ящик даёт дополнительно 30 монет и 10 очков силы. Они уже включены в награду.' : 'В первом и золотых ящиках всегда новая птица. В остальных шанс 50%. Если птица не выпала, получишь ещё 30 монет и 10 очков силы, а в следующем ящике точно будет птица. Повторов нет.'} Семечки сохраняются.</p>`,
+    <p class="rules">${progress.unlocked.length === 30 ? 'Коллекция собрана! Каждый сундук даёт дополнительно 30 монет и 10 очков силы. Они уже включены в награду.' : 'Первый сундук даёт наземную птицу. В золотом выбираешь вид. Обычный — 50%, серебряный — 65%. Если птица не выпала, получишь ещё 30 монет и 10 очков силы, а следующий сундук даст новую птицу. Повторов нет.'} Семечки сохраняются.</p>`,
   )
   const road = $('.road'),
     current = $('.milestone.current')
@@ -227,7 +275,22 @@ function path() {
   $('#pathRight').onclick = () => road.scrollBy({ left: road.clientWidth * 0.8, behavior: 'smooth' })
   const index = progress.claimed
   $('#claim').onclick = () => {
-    const r = claim(progress, index)
+    if (!next.gold || !remaining(progress).length) return collect()
+    popup(
+      'Золотой сундук',
+      `<p>Выбери вид. Откроется случайная птица этого вида без повторов.</p>
+      <div class="pickKind">${Object.keys(kinds)
+        .map((k) => {
+          const pool = remaining(progress, k)
+          return `<button data-gift="${k}" ${pool.length ? '' : 'disabled'}>${pool.length ? img(pool[0].id) : icon('check')}${kindLabel(k, true)}<small>${pool.length ? 'Осталось ' + pool.length : 'Все открыты'}</small></button>`
+        })
+        .join('')}</div>${button('toRoad', 'Назад', 'back')}`,
+    )
+    for (const el of modal.querySelectorAll('[data-gift]')) el.onclick = () => collect(el.dataset.gift)
+    $('#toRoad').onclick = path
+  }
+  function collect(kind = null) {
+    const r = claim(progress, index, Math.random, kind)
     if (!r) return
     persist()
     sound(980)
@@ -235,8 +298,8 @@ function path() {
     const bird = birds[r.bird]
     popup(
       bird ? 'Новая птица!' : 'Награда получена',
-      `<div class="prize">${bird ? img(bird.id) + '<h3>' + bird.name + '</h3>' : r.box ? chest(r.gold) : icon(r.icon)}
-    ${resources(r.coins, r.points)}${r.bonus ? `<small>Бонус за ящик без птицы включён</small>` : ''}</div>
+      `<div class="prize">${bird ? img(bird.id) + '<h3>' + bird.name + '</h3>' + kindLabel(bird.kind) : r.box ? chest(r.gold, r.silver) : icon(r.icon)}
+    ${resources(r.coins, r.points)}${r.bonus ? `<small>Бонус за сундук без птицы включён</small>` : ''}</div>
     <div class="actions">${button('roadBack', 'Путь к славе', 'cup')}${bird ? button('equip', 'Выбрать', 'check', 'primary') : button('earnOk', 'В лобби', 'check', 'primary')}</div>`,
     )
     $('#roadBack').onclick = path
@@ -269,7 +332,7 @@ function lobby() {
       <span class="meter"><i style="width:${(100 * onPath) / winSeeds}%"></i><strong>${ready ? 'Забрать!' : progress.seeds + ' / ' + next.goal}</strong></span></button>
     </nav>
     <div class="spotlight">
-      <div class="rankName">${titleFor(progress.seeds)}</div>
+      <div class="rankName">${titleFor(progress.seeds)} ${kindLabel(b.kind)}</div>
       <h1 class="title">${b.name}</h1>
       <div class="heroStand">
         <button class="tool" id="leftBird" aria-label="Предыдущая открытая птица">${icon('back')}</button>
@@ -285,8 +348,13 @@ function lobby() {
     </aside>
     <div class="launch">
       <div class="arenaPick">
-        <div class="modeName"><b>Шедевр</b><small>${icon('people')} 20 птиц</small></div>
-        <div class="places">${places.map((name, i) => `<button data-place="${i}" aria-pressed="${place === i}"><img src="${asset('art/p' + [0, 6, 2, 7][i] + '.webp')}" alt=""><b>${name}</b></button>`).join('')}</div>
+        <button class="modeName" id="mode" aria-label="Режим боя · ${modes[mode].name}"><small>${icon('tiles')} Режим</small><b>${modes[mode].name}</b></button>
+        ${
+          mode === 'royale'
+            ? `
+        <div class="places">${places.map((name, i) => `<button data-place="${i}" aria-pressed="${place === i}"><img src="${asset('art/p' + [0, 6, 2, 7][i] + '.webp')}" alt=""><b>${name}</b></button>`).join('')}</div>`
+            : `<button id="briefing">${icon(modes[mode].icon)}<span><b>10 на 10 · 90 с</b><small>${mode === 'control' ? 'Удерживай круг 30 с' : 'Выбейте 25 соперников'}</small></span></button>`
+        }
       </div>
       <button id="solo" class="primary">${icon('play')}<span>Играть<small>Бой с ботами</small></span></button>
     </div>
@@ -302,6 +370,8 @@ function lobby() {
   $('#models').onclick = () => showcase(selected, popup, remember, progress)
   $('#collection').onclick = collection
 
+  $('#mode').onclick = chooseMode
+  if ($('#briefing')) $('#briefing').onclick = chooseMode
   $('#solo').onclick = () => {
     sound()
     battle()
@@ -334,7 +404,7 @@ function multiplayer(prefill = '') {
   }
   popup(
     'С друзьями',
-    `<p>Создай комнату и отправь код друзьям. Свободные места займут боты.</p>
+    `<b>${modes[mode].name} · ${modes[mode].format}</b><p>Создай комнату и отправь код друзьям. Свободные места займут боты.</p>
     ${button('host', 'Создать комнату', 'people', 'primary')}
     <form class="join"><input id="code" placeholder="Код" aria-label="Код комнаты" maxlength="5" autocomplete="off" value="${typeof prefill === 'string' ? prefill : ''}">${button('join', 'Войти')}</form>
     <p class="network-note">Все игроки должны открыть игру на одном сервере.</p>`,
@@ -360,11 +430,11 @@ function leave() {
 function join(code) {
   popup('Подключение…', button('cancel', 'Отмена'), false)
   $('#cancel').onclick = leave
-  room = connect({ code, bird: selected, place, powerLevel: progress.levels[selected] }, (msg) => {
+  room = connect({ code, bird: selected, place, mode, powerLevel: progress.levels[selected] }, (msg) => {
     if (msg.type === 'lobby') waiting(msg)
     if (msg.type === 'start') {
       modal.close()
-      battle(room, msg.id)
+      battle(room, msg.id, modeKey(msg.mode))
     }
     if (msg.type === 'error') {
       leave()
@@ -374,11 +444,14 @@ function join(code) {
     }
   })
 }
-function waiting({ code, players, host }) {
+function waiting({ code, players, host, id, mode: key }) {
+  const match = modeKey(key)
   if (!/^[A-Z0-9]{5}$/.test(code)) return
   popup(
     'Комната',
-    `<small>Код для друзей</small>
+    `<b>${modes[match].name} · ${modes[match].format}</b>
+    ${match === 'royale' ? '' : `<small>Твоя стая — ${teamNames[teamFor(id)]}</small>`}
+    <small>Код для друзей</small>
     <button id="copy" aria-label="Скопировать код"><span>${code}</span> ${icon('copy')}</button>
     <small id="copyNote">Нажми на код, чтобы скопировать</small>
     <p>Игроки ${players.length} / ${limit} · Боты ${limit - players.length}</p>
@@ -402,7 +475,7 @@ function waiting({ code, players, host }) {
   }
 }
 
-function battle(net = null, id = 0) {
+function battle(net = null, id = 0, matchMode = mode) {
   if (!owned(progress, selected)) return
   const settle = matchReward(progress)
   menu.hidden = true
@@ -410,6 +483,7 @@ function battle(net = null, id = 0) {
   $('#battle').hidden = false
   runBattle({
     selected,
+    mode: matchMode,
     powerLevel: progress.levels[selected],
     place,
     net,
@@ -418,7 +492,7 @@ function battle(net = null, id = 0) {
     onPause(resume) {
       popup(
         net ? 'Бой идёт' : 'Пауза',
-        `${button('resume', 'Продолжить', 'play', 'primary')}${button('leave', 'В меню', 'back')}`,
+        `<b>${modes[matchMode].name}</b><p>${modes[matchMode].hint}</p>${button('resume', 'Продолжить', 'play', 'primary')}${button('leave', 'В меню', 'back')}`,
         false,
       )
       $('#resume').onclick = () => {
@@ -427,17 +501,19 @@ function battle(net = null, id = 0) {
       }
       $('#leave').onclick = leave
     },
-    onEnd(player, winner, spectate) {
+    onEnd(player, winner, spectate, match) {
+      const team = !!match?.score
+      const draw = team && match.teamWinner === -1
       const win = player.rank === 1
-      const reward = settle(player, winner)
+      const reward = settle(player, winner, match)
       if (reward) persist()
       sound(win ? 1000 : 225)
       popup(
-        win ? 'Победа!' : `Место №${player.rank}`,
+        draw ? 'Ничья' : win ? 'Победа!' : team ? 'Поражение' : `Место №${player.rank}`,
         `
         <div class="result">${img(player.bird)}<p>${birds[player.bird].name} · Побеждено врагов — ${player.kills}</p>
-        <p>${win ? 'Твоя птица осталась последней на арене!' : winner ? 'Победитель — ' + birds[winner.bird].name : player.killer === -1 ? 'За границей зоны закончилось здоровье.' : 'Твой соперник — ' + birds[player.killer]?.name + '.'}</p></div>
-        ${reward ? `<button class="primary" id="toPrize">+${reward} ${icon('seed')} · Забрать награду</button>` : ''}
+        <p>${team ? `${modes[match.mode].name} · ${teamNames[player.team]} <br>${match.score[player.team]} : ${match.score[1 - player.team]}${match.mode === 'control' ? ' · В круге ' + Math.floor(player.zoneTime || 0) + ' с' : ''}` : win ? 'Твоя птица осталась последней на арене!' : winner ? 'Победитель — ' + birds[winner.bird].name : player.killer === -1 ? 'За границей зоны закончилось здоровье.' : 'Твой соперник — ' + birds[player.killer]?.name + '.'}</p></div>
+        ${reward ? `<button class="primary" id="toPrize">+${reward} ${icon('seed')} · ${progress.seeds >= rewardAt(progress.claimed).goal ? 'Забрать награду' : 'Путь к славе'}</button>` : ''}
         ${!net ? button('again', 'Ещё бой', 'play', 'primary') : ''}
         ${spectate ? button('watch', 'Смотреть бой') : ''}
         ${button('leave', 'В меню', 'back')}`,

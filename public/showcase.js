@@ -158,7 +158,7 @@ export function showcase(initial, popup, remember, progress) {
     const pick = find('#select3d')
     const open = owned(progress, id)
     pick.disabled = !open
-    pick.innerHTML = open ? icon('check') + ' Выбрать' : icon('lock') + ' В ящиках'
+    pick.innerHTML = open ? icon('check') + ' Выбрать' : icon('lock') + ' В сундуках'
     find('h2').textContent = birds[id].name
     find('.index').textContent = String(id + 1).padStart(2, '0') + ' / ' + birds.length
     if (!stage) perch.innerHTML = `<img src="${asset('art/b' + id + '.webp')}" alt="${birds[id].name}">`

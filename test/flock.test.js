@@ -83,6 +83,12 @@ test('Landing, stopping, walking and takeoff obey terrain and actual movement', 
   run({ walk: true })
   p.x = p.y = 40
   run({ walk: true })
+  assert.equal(p.swimming, true)
+  assert.equal(p.landing, 1)
+  assert.equal(altitude(p), 8)
+  p.bird = 0
+  run({ walk: true })
+  assert.equal(p.swimming, false)
   assert.equal(p.landing, 0)
 })
 

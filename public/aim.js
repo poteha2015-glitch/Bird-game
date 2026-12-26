@@ -1,3 +1,4 @@
+import { allied } from './modes.js'
 import { birds } from './birds.js'
 import { altitude, ground, coverHeight } from './island.js'
 import { center, clamp, rocks } from './world.js'
@@ -40,7 +41,7 @@ function autoTarget(view, state, p, c, s, vertical, aspect) {
     cos = Math.cos(view.pitch)
   const options = []
   for (const enemy of state.units) {
-    if (enemy.id === p.id || enemy.hp <= 0 || enemy.shield > 0) continue
+    if (enemy.id === p.id || allied(p, enemy) || enemy.hp <= 0 || enemy.shield > 0) continue
     const dx = enemy.x - p.x,
       dy = enemy.y - p.y,
       dz = altitude(enemy) - h

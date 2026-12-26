@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#1078d8">
-  <title>Bird Game — Шедевр</title>
+  <title>Bird Game — Бои на острове</title>
   <link rel="icon" href="art/b1.webp">
   <link rel="stylesheet" href="style.css">
 </head>
@@ -42,6 +42,10 @@
         <button id="pause" class="tool" aria-label="Меню боя"></button>
         <div class="metrics"><span id="alive"></span><span id="kills"></span></div>
         <div id="zone"></div>
+      </div>
+      <div id="teamScore" hidden>
+        <div><b id="ours"></b><span id="clock"></span><b id="theirs"></b></div>
+        <small id="objective"></small>
       </div>
       <div id="mobility"><button id="land" aria-pressed="false" title="Посадка или взлёт (G)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 20h16"/></svg><span>Сесть</span></button>
       <button id="altitude" aria-pressed="false" aria-label="Сменить высоту"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m4 12 8-7 8 7M4 20l8-7 8 7"/></svg><span>Выше</span></button></div>

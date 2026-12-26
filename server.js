@@ -7,6 +7,7 @@ import { resolve } from 'node:path'
 import { WebSocketServer, WebSocket } from 'ws'
 import { birds, limit, places } from './public/birds.js'
 import { validLevel } from './public/progress.js'
+import { modeKey } from './public/modes.js'
 import { start, step } from './public/world.js'
 
 const types = {
@@ -52,7 +53,9 @@ function newCode(rooms) {
 }
 function lobby(room) {
   const players = room.clients.map((c) => c.player)
-  room.clients.forEach((c, i) => send(c, { type: 'lobby', code: room.code, host: i === 0, players }))
+  room.clients.forEach((c, i) =>
+    send(c, { type: 'lobby', code: room.code, host: i === 0, players, mode: room.mode, id: i }),
+  )
 }
 function reject(c, reason) {
   send(c, { type: 'error', reason })
@@ -74,7 +77,7 @@ function onMessage(client, m, rooms) {
       return reject(client, 'Проверь данные входа.')
     if (!m.code) {
       if (rooms.size >= 100) return reject(client, 'Сервер заполнен. Попробуй позже.')
-      room = { code: newCode(rooms), clients: [], inputs: [], world: null }
+      room = { code: newCode(rooms), mode: modeKey(m.mode), clients: [], inputs: [], world: null }
       rooms.set(room.code, room)
     } else room = rooms.get(m.code)
     if (!room) return reject(client, 'Комната не найдена. Проверь код и адрес игры.')
@@ -87,10 +90,14 @@ function onMessage(client, m, rooms) {
     return
   }
   if (m.type === 'go' && !room.world && room.clients[0] === client) {
-    room.world = start(room.clients.map((c) => c.player))
+    room.world = start(
+      room.clients.map((c) => c.player),
+      Math.random,
+      room.mode,
+    )
     room.clients.forEach((c, id) => {
       c.slot = id
-      send(c, { type: 'start', id })
+      send(c, { type: 'start', id, mode: room.mode })
     })
   }
   if (m.type === 'input' && room.world && !room.world.end) {
@@ -120,6 +127,10 @@ function snapshot(world) {
     id: p.id,
     bird: p.bird,
     bot: p.bot,
+    team: p.team,
+    respawn: p.respawn,
+    swimming: p.swimming,
+    zoneTime: p.zoneTime,
     x: round(p.x),
     y: round(p.y),
     vx: round(p.vx || 0),

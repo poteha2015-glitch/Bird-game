@@ -2403,3 +2403,444 @@ dialog::backdrop {
     font-size: 16px;
   }
 }
+
+/* Habitat badges and collection tabs */
+.kind {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.28em;
+  white-space: nowrap;
+  color: var(--tone);
+  font-weight: 900;
+}
+.kind.water {
+  --tone: #75efff;
+}
+.kind.ground {
+  --tone: #a9fa88;
+}
+.kind.air {
+  --tone: #e0bbff;
+}
+.kind .icon {
+  width: 1.04em;
+  height: 1.04em;
+}
+.card-inner > .kind {
+  position: absolute;
+  z-index: 3;
+  top: 5%;
+  left: 5%;
+  padding: 0.29em 0.6em;
+  border-radius: 20px;
+  background: #101f48d9;
+  font-size: clamp(10px, min(1.34vw, 2.1dvh), 18px);
+}
+.rankName {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.7em;
+  white-space: nowrap;
+  background: linear-gradient(90deg, transparent, #112652cf 13% 87%, transparent);
+}
+.rankName .kind {
+  font-weight: 700;
+  font-size: 0.86em;
+  border-left: 1px solid #bee9ff69;
+  padding-left: 0.7em;
+}
+.filters,
+.pickKind {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+  justify-content: center;
+  width: 100%;
+}
+.filters button,
+.pickKind button {
+  background: #0b2249;
+  border-radius: 14px;
+  border: 2px solid #4774aa;
+  padding: 0.6em 1em;
+  color: #d2e1ff;
+}
+.filters button[aria-pressed='true'],
+.pickKind button:not(:disabled):hover {
+  border-color: #ffdc48;
+  background: linear-gradient(#3271bf, #22498b);
+  color: white;
+}
+.pickKind button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 32%;
+  gap: 8px;
+  padding: 8px 0 15px;
+}
+.pickKind button img {
+  width: 100%;
+  height: min(19dvh, 120px);
+  object-fit: contain;
+}
+.pickKind button > .icon {
+  height: min(19dvh, 120px);
+  width: 45%;
+}
+.pickKind small {
+  font-size: 0.77em;
+}
+.detail .kindInfo {
+  margin: 8px auto 12px;
+  line-height: 1.32;
+}
+.kindInfo .kind {
+  margin-right: 0.3em;
+}
+.chest.silver {
+  filter: grayscale(0.9) brightness(1.4) drop-shadow(0 4px #06214788);
+}
+/* Mode selector */
+button.modeName {
+  width: 32%;
+  min-width: 32%;
+  border-radius: 14px;
+  padding: 1.15dvh 0.2em;
+  background: linear-gradient(#1683d7, #1459ad);
+  border: 2px solid #68cfff;
+  box-shadow:
+    inset 0 2px #ffffff38,
+    0 3px #0e254a;
+}
+.modeName b {
+  font-size: clamp(13px, min(2.06vw, 3.35dvh), 29px);
+  line-height: 1.04;
+  text-shadow: 0 0.09em #143263;
+}
+.modeName small {
+  color: #c6efff;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+}
+.modeName .icon {
+  margin-right: 0.2em;
+  color: #ffdd47;
+}
+#briefing {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 1em;
+  justify-content: center;
+  text-align: left;
+  font-size: clamp(13px, min(2.5vw, 3.6dvh), 30px);
+}
+#briefing .icon {
+  width: 1.7em;
+  height: 1.7em;
+  color: #ffda33;
+  filter: drop-shadow(0 3px #19284b);
+}
+#briefing small {
+  display: block;
+  color: #b8dafa;
+  font-size: 0.73em;
+  padding-top: 0.28em;
+}
+.popup:has(.modeCards) {
+  width: min(930px, 93vw);
+  gap: 18px;
+}
+.modeCards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  width: 100%;
+}
+.modeCards button {
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(150deg, #244b85, #112e5a);
+  border: 3px solid #3c65a0;
+  border-radius: 18px;
+  position: relative;
+  text-align: left;
+  overflow: hidden;
+  box-shadow: 0 4px 0 #071c40;
+}
+.modeCards button[aria-pressed='true'] {
+  border-color: #ffda35;
+  background: linear-gradient(#405baa, #203975);
+}
+.modeCards button:hover {
+  filter: brightness(1.1);
+}
+.modeCards button > .icon {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #ffde40;
+  color: #122856;
+  padding: 4px;
+  box-shadow: 0 2px #102648;
+}
+.modeArt {
+  display: block;
+  position: relative;
+  width: 100%;
+  height: clamp(110px, 22dvh, 207px);
+  overflow: hidden;
+  background: radial-gradient(ellipse at 48% 60%, #ffea7b, #f47928 56%, #ac2254);
+}
+.modeArt::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-conic-gradient(from 6deg at 50% 70%, #fff2 0deg 12deg, transparent 12deg 24deg);
+}
+[data-mode='flocks'] .modeArt {
+  background: linear-gradient(115deg, #008ced, #36ccff 47%, #fffebb 48%, #ff477a 50%, #a81d47);
+}
+[data-mode='control'] .modeArt {
+  background: radial-gradient(ellipse at 50% 80%, #ffc658, #fc5fff 32%, #6952e3 65%, #282788);
+}
+.modeArt img {
+  position: absolute;
+  width: 78%;
+  height: 115%;
+  bottom: -18%;
+  object-fit: contain;
+  filter: drop-shadow(1px 5px 2px #091c4b60);
+}
+.modeArt img:first-child {
+  left: -13%;
+  transform: rotate(9deg);
+}
+.modeArt img:nth-child(2) {
+  right: -14%;
+  transform: scaleX(-1) rotate(9deg);
+}
+[data-mode='royale'] .modeArt img:nth-child(2) {
+  transform: rotate(-8deg);
+}
+.modeArt > .icon {
+  position: absolute;
+  bottom: 7%;
+  left: 40%;
+  width: 20%;
+  height: auto;
+  color: #fff4b1;
+  filter: drop-shadow(0 3px #121046) drop-shadow(0 0 4px #09133b);
+}
+.ruleText {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 16px;
+}
+.ruleText b {
+  font-size: clamp(17px, 2.6vw, 27px);
+  font-weight: 900;
+  line-height: 1.12;
+}
+.ruleText small {
+  color: #ffdc58;
+  font-size: clamp(11px, 1.43vw, 15px);
+}
+.ruleText > span {
+  font-size: clamp(12px, 1.55vw, 16px);
+  color: #e0efff;
+  font-weight: 700;
+  line-height: 1.35;
+}
+/* Blue always means your team, including when you join as a guest. */
+#teamScore {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: clamp(156px, 20vw, 245px);
+  text-align: center;
+  filter: drop-shadow(0 3px 1px #0b1c4580);
+  font-variant-numeric: tabular-nums;
+}
+#teamScore > div {
+  display: grid;
+  grid-template-columns: 1fr 1.28fr 1fr;
+  align-items: center;
+  background: #0d2147;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 3px solid #0d2147;
+  font-size: clamp(18px, 2.4vw, 25px);
+  font-weight: 900;
+  text-shadow: 0 2px 1px #081e4c85;
+}
+#teamScore b {
+  padding: 0.12em;
+}
+#ours {
+  background: linear-gradient(#29d0fe, #1571df);
+}
+#theirs {
+  background: linear-gradient(#ff7163, #e22851);
+}
+#teamScore #clock {
+  font-size: 0.79em;
+}
+#teamScore small {
+  display: inline-block;
+  border-radius: 0 0 10px 10px;
+  background: #0d2147ee;
+  padding: 2px 9px 5px;
+  font-size: clamp(11px, 1.3vw, 14px);
+  white-space: nowrap;
+}
+.team #announcement {
+  top: max(15%, 85px);
+}
+.team #announcement.respawn {
+  top: 29%;
+  background: #112857d9;
+  border-radius: 20px;
+  padding: 10px 20px;
+}
+.team #zone {
+  display: none;
+}
+@media (max-aspect-ratio: 1/1) {
+  .modeName b {
+    font-size: min(3.54vw, 2.2dvh);
+  }
+  #briefing {
+    font-size: 4vw;
+    gap: 0.45em;
+  }
+  #briefing small {
+    font-size: 2.9vw;
+  }
+  .rankName {
+    font-size: min(2.8vw, 15px);
+  }
+  .modeCards {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .modeCards button {
+    flex-direction: row;
+    align-items: stretch;
+    min-height: 110px;
+  }
+  .modeArt {
+    height: auto;
+    flex: 0 0 34%;
+  }
+  .modeArt img {
+    height: 100%;
+    width: 97%;
+    bottom: -4%;
+  }
+  .modeArt img:first-child {
+    left: -36%;
+  }
+  .modeArt img:nth-child(2) {
+    right: -35%;
+  }
+  .modeArt > .icon {
+    width: 32%;
+    left: 34%;
+  }
+  .modeCards button > .icon {
+    left: 5px;
+    top: 5px;
+    width: 22px;
+    height: 22px;
+  }
+  .ruleText {
+    gap: 4px;
+    padding: 10px;
+  }
+  .ruleText b {
+    font-size: min(5.1vw, 22px);
+  }
+  .ruleText > span {
+    font-size: min(3.2vw, 15px);
+  }
+  .card-inner > .kind {
+    font-size: min(2.6vw, 13px);
+  }
+}
+@media (max-width: 680px) {
+  .filters,
+  .pickKind {
+    gap: 4px;
+  }
+  .filters button,
+  .pickKind button {
+    padding: 0.6em 0.22em !important;
+    font-size: clamp(9px, 2.78vw, 14px) !important;
+    border-radius: 10px;
+  }
+  .filters button {
+    flex: auto;
+  }
+  .filters .icon {
+    display: none;
+  }
+  #teamScore {
+    width: min(41vw, 172px);
+    top: 14px;
+  }
+  #teamScore small {
+    font-size: min(2.7vw, 12px);
+    padding: 3px 4px;
+  }
+  .team .metrics {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    gap: 8px;
+    padding: 3px 7px;
+    font-size: 12px;
+    min-height: 27px;
+  }
+  .team #announcement {
+    top: 20%;
+  }
+}
+@media (orientation: landscape) and (max-height: 550px) {
+  .popup:has(.modeCards) {
+    padding: 12px;
+    gap: 9px;
+  }
+  .modeArt {
+    height: 24dvh;
+  }
+  .ruleText {
+    padding: 9px;
+    gap: 3px;
+  }
+  .ruleText b {
+    font-size: 4.7dvh;
+  }
+  .ruleText > span {
+    font-size: 3.26dvh;
+  }
+  .popup:has(.modeCards) p {
+    font-size: 3.2dvh;
+  }
+  .team #announcement {
+    top: 23%;
+  }
+  .team #announcement.respawn {
+    top: 30%;
+  }
+}

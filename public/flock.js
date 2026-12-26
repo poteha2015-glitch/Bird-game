@@ -308,7 +308,10 @@ export function flyingBird(id) {
       const scale = sizeFactor(p)
       root.rotation.y = -yaw - Math.PI / 2
       root.scale.setScalar(scale)
-      const lean = down * (gait.lean + 0.022 * amount * Math.cos(2 * phase)) + air * (p.pitch || 0) * 0.32
+      const lean =
+        down *
+          ((p.swimming ? Math.min(gait.lean, 0.3) : gait.lean) + 0.022 * amount * Math.cos(2 * phase)) +
+        air * (p.pitch || 0) * 0.32
       const roll = air * Math.sin(t * 2.1 + (p.id || 0)) * 0.09 - sway * 0.037
       body.position.set(sway, bob + breath, 0)
       body.rotation.set(lean, 0, roll, 'ZXY')

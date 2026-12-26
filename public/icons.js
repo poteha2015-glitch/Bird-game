@@ -1,4 +1,5 @@
 const paths = {
+  water: '<path d="M2 9q2 3 5 0t5 0 5 0 5 0M2 14q2 3 5 0t5 0 5 0 5 0M2 19q2 3 5 0t5 0 5 0 5 0"/>',
   coin: '<circle cx="12" cy="12" r="10.5" fill="#ffb512" stroke="#92510e"/><circle cx="12" cy="11" r="9.5" stroke="#ffef80"/><path d="m12 4 2.2 4.3 4.8.6-3.5 3.4.8 4.8-4.3-2.2-4.3 2.2.8-4.8L5 9l4.8-.6Z" fill="#fffa9a" stroke="none"/>',
   power:
     '<path d="m12 1 10 5v12l-10 5L2 18V6Z" stroke="#7b217f" fill="#e839e2"/><path d="M14 2 5 13h6l-1 8 9-12h-6Z" fill="#ffe4fd" stroke="none"/>',

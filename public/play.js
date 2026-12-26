@@ -1,3 +1,4 @@
+import { modes, controlRadius } from './modes.js'
 import { birds, places } from './birds.js'
 import { icon } from './icons.js'
 import { start, step, tick, biome, distance, arena, center, clamp } from './world.js'
@@ -254,7 +255,17 @@ function controls(input, signal, pauseGame, view) {
   return reset
 }
 
-export function runBattle({ selected, place, powerLevel, net, id, sound, onPause, onEnd }) {
+export function runBattle({
+  selected,
+  place,
+  powerLevel,
+  net,
+  id,
+  sound,
+  onPause,
+  onEnd,
+  mode = 'royale',
+}) {
   stopBattle()
   const engine = prepareFlight()
   const view = { active: !!engine, yaw: 0, pitch: -0.201, high: false, walk: false, map: false }
@@ -269,7 +280,12 @@ export function runBattle({ selected, place, powerLevel, net, id, sound, onPause
     cam = { x: 0, y: 0 }
   const touch = matchMedia('(pointer:coarse)').matches || innerWidth < 780
   $('#battle').classList.toggle('touch', touch)
-  const local = net ? null : start([{ bird: selected, place, powerLevel }])
+  const local = net ? null : start([{ bird: selected, place, powerLevel }], Math.random, mode)
+  const rules = modes[mode]
+  const team = !!rules.goal
+  $('#hud').classList.toggle('team', team)
+  $('#teamScore').hidden = !team
+  let knockedOut = false
   let state = local,
     fx = [],
     watching = false,
@@ -338,32 +354,53 @@ export function runBattle({ selected, place, powerLevel, net, id, sound, onPause
   function updateHUD(me, now) {
     const count = Math.ceil(-state.time)
     const remaining = state.units.filter((u) => u.hp > 0).length
-    alive.textContent = remaining
+    alive.textContent = team ? state.units.filter((u) => u.hp > 0 && u.team === me.team).length : remaining
     kills.textContent = me.kills
     const d = distance(me, center)
     zone.textContent = d < arena ? 'Арена' : places[biome(me.x, me.y)]
     const outside = d > state.ring
     zone.classList.toggle('danger', outside)
-    const alert = outside
-      ? 'Вернись в круг!'
-      : now < missUntil
-        ? 'Нет цели рядом'
-        : view.walk && !watching && height(me.x, me.y) < 0
-          ? 'Посадка только на суше'
-          : watching
-            ? 'Наблюдение'
-            : me.stun > 0
-              ? 'Оглушение'
-              : me.root > 0
-                ? 'В ловушке'
-                : ''
+    if (team) {
+      $('#teamScore').hidden = !!view.map
+      const seconds = Math.ceil(Math.max(0, rules.duration - Math.max(state.time, 0)))
+      $('#ours').textContent = state.score[me.team]
+      $('#theirs').textContent = state.score[1 - me.team]
+      $('#clock').textContent = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0')
+      const control =
+        state.control === -1 ? 'Круг свободен' : state.control === me.team ? 'Наш круг' : 'Круг врага'
+      const status = state.control === -1 && state.occupants[0] > 0 ? 'Спорный круг' : control
+      $('#objective').textContent =
+        mode === 'flocks' ? 'Битва стай · до ' + rules.goal : status + ' · до ' + rules.goal + ' с'
+    }
+    const canSwim = birds[me.bird].kind === 'water' && height(me.x, me.y) < 0
+    $('#land span').textContent = view.walk ? 'Взлететь' : canSwim ? 'Плыть' : 'Сесть'
+    const alert =
+      me.hp <= 0 && team
+        ? 'Возвращение через ' + Math.ceil(me.respawn) + ' с'
+        : outside
+          ? 'Вернись в круг!'
+          : now < missUntil
+            ? 'Нет цели рядом'
+            : view.walk && !watching && !canSwim && height(me.x, me.y) < 0
+              ? 'Посадка только на суше'
+              : watching
+                ? 'Наблюдение'
+                : me.stun > 0
+                  ? 'Оглушение'
+                  : me.root > 0
+                    ? 'В ловушке'
+                    : me.swimming
+                      ? 'Плавание'
+                      : mode === 'control' && d <= controlRadius
+                        ? 'В круге'
+                        : ''
     const msg = count > 0 ? String(count) : state.time < 0.72 ? 'В бой!' : alert
     if (count !== lastCount && count >= 0) {
       sound(count > 0 ? 400 : 900)
       lastCount = count
     }
     if (announcement.textContent !== msg) announcement.textContent = msg
-    announcement.className = count >= 0 ? 'big' : outside ? 'danger' : ''
+    announcement.className = count >= 0 ? 'big' : outside ? 'danger' : me.hp <= 0 && team ? 'respawn' : ''
     $('#hud').classList.toggle('intro', touch && state.time < 2.5)
     power.classList.toggle('charging', me.cd > 0)
     cooldown.textContent = me.cd > 0 ? Math.ceil(me.cd) : ''
@@ -377,13 +414,17 @@ export function runBattle({ selected, place, powerLevel, net, id, sound, onPause
       sound(255)
       lastFire = now
     }
-    $('#land').hidden = $('#altitude').hidden = $('#attacks').hidden = stick.hidden = watching
+    $('#land').hidden =
+      $('#altitude').hidden =
+      $('#attacks').hidden =
+      stick.hidden =
+        watching || (team && me.hp <= 0)
   }
   function finish(me, winner, spectate) {
     menuOpen = false
     paused = !net
     reset()
-    onEnd(me, winner, spectate)
+    onEnd(me, winner, spectate, state)
   }
   function loop(now) {
     const dt = clamp((now - last) * 0.001, 0, 0.32)
@@ -417,7 +458,21 @@ export function runBattle({ selected, place, powerLevel, net, id, sound, onPause
       state.fx.length = 0
     }
     const player = state.units[id]
-    if (!reported && (state.end || player.hp <= 0)) {
+    if (team && !state.end && knockedOut !== player.hp <= 0) {
+      knockedOut = player.hp <= 0
+      reset()
+      if (!knockedOut) {
+        view.ready = true
+        view.yaw = Math.atan2(center.y - player.y, center.x - player.x)
+        view.walk = view.high = false
+        for (const sel of ['#land', '#altitude']) $(sel).setAttribute('aria-pressed', 'false')
+        $('#altitude span').textContent = 'Выше'
+        view.pitch = -0.201
+        engine?.reset()
+        previous = null
+      }
+    }
+    if (!reported && (state.end || (!team && player.hp <= 0))) {
       reported = true
       finish(
         player,
@@ -441,22 +496,26 @@ export function runBattle({ selected, place, powerLevel, net, id, sound, onPause
       const f = clamp((now - receivedAt) / 65, 0, 1)
       displayed = {
         ...state,
-        units: state.units.map((u, i) => ({
-          ...u,
-          x: u.x * f + previous.units[i].x * (1 - f),
-          y: u.y * f + previous.units[i].y * (1 - f),
-          lift: u.lift * f + previous.units[i].lift * (1 - f),
-          landing: u.landing * f + previous.units[i].landing * (1 - f),
-          motion: u.motion * f + previous.units[i].motion * (1 - f),
-          travel: u.travel * f + previous.units[i].travel * (1 - f),
-          bearing:
-            previous.units[i].bearing +
-            f *
-              Math.atan2(
-                Math.sin(u.bearing - previous.units[i].bearing),
-                Math.cos(u.bearing - previous.units[i].bearing),
-              ),
-        })),
+        units: state.units.map((u, i) =>
+          previous.units[i].hp <= 0 && u.hp > 0
+            ? u
+            : {
+                ...u,
+                x: u.x * f + previous.units[i].x * (1 - f),
+                y: u.y * f + previous.units[i].y * (1 - f),
+                lift: u.lift * f + previous.units[i].lift * (1 - f),
+                landing: u.landing * f + previous.units[i].landing * (1 - f),
+                motion: u.motion * f + previous.units[i].motion * (1 - f),
+                travel: u.travel * f + previous.units[i].travel * (1 - f),
+                bearing:
+                  previous.units[i].bearing +
+                  f *
+                    Math.atan2(
+                      Math.sin(u.bearing - previous.units[i].bearing),
+                      Math.cos(u.bearing - previous.units[i].bearing),
+                    ),
+              },
+        ),
       }
     } else displayed = state
     let me = displayed.units[id]

@@ -1,3 +1,4 @@
+import { allied, controlRadius, zoneTint } from './modes.js'
 import * as T from 'three'
 import { birds, places } from './birds.js'
 import { altitude, size } from './island.js'
@@ -42,6 +43,10 @@ function drawMap(c, s, me, yaw, map, w, h, big, touch) {
   c.fill('evenodd')
   disc(c, n / 2, n / 2, s.ring * scale, null, '#fffada', 2)
   c.save()
+  if (s.mode === 'control') {
+    const color = zoneTint(s, me)
+    disc(c, n / 2, n / 2, controlRadius * scale, color + '66', color, 2)
+  }
   c.translate(me.x * scale, me.y * scale)
   c.rotate(yaw)
   c.beginPath()
@@ -58,7 +63,15 @@ function drawMap(c, s, me, yaw, map, w, h, big, touch) {
   }
   for (const p of s.units)
     if (p.hp > 0 && p !== me)
-      disc(c, p.x * scale, p.y * scale, n < 140 ? 2.45 : 3.4, '#ff4244', '#591b32', 1.25)
+      disc(
+        c,
+        p.x * scale,
+        p.y * scale,
+        n < 140 ? 2.45 : 3.4,
+        allied(p, me) ? '#5deaff' : '#ff4244',
+        '#172648',
+        1.25,
+      )
   c.translate(me.x * scale, me.y * scale)
   c.rotate(yaw)
   c.beginPath()
@@ -160,7 +173,7 @@ export function overlay(canvas, camera, s, me, view, fx, map, touch, watching) {
       x = (1 + v.x) * w * 0.5,
       y = (1 - v.y) * h * 0.5
     if (v.z > 1 || x < 14 || x > w - 14 || y < 0 || y > h) {
-      if (d < 480) {
+      if (d < 480 && !allied(me, p)) {
         const a = Math.atan2(p.y - me.y, p.x - me.x) - view.yaw - Math.PI / 2
         c.save()
         c.translate(w / 2, h / 2)
@@ -184,9 +197,24 @@ export function overlay(canvas, camera, s, me, view, fx, map, touch, watching) {
       n = clamp(72 - d * 0.029, 39, 68) * (w < 600 ? 0.78 : 1)
     c.globalAlpha = clamp((1170 - d) / 370, 0, 1)
     if (d < 760 || p.mark)
-      text(c, b.name + (p.bot ? '' : ' #' + (p.id + 1)), x, y - 18, w < 580 ? 11 : 13, '#fff')
+      text(
+        c,
+        (allied(me, p) ? '◆ ' : '') + b.name + (p.bot ? '' : ' #' + (p.id + 1)),
+        x,
+        y - 18,
+        w < 580 ? 11 : 13,
+        allied(me, p) ? '#79efff' : '#fff',
+      )
     box(c, x - n / 2, y - 9, n, 6, 3, '#151931')
-    box(c, x - n / 2 + 1, y - 8, ((n - 2) * p.hp) / p.maxHp, 4, 2, p.shield ? '#54f4ff' : '#ff5362')
+    box(
+      c,
+      x - n / 2 + 1,
+      y - 8,
+      ((n - 2) * p.hp) / p.maxHp,
+      4,
+      2,
+      p.shield ? '#fff29f' : allied(me, p) ? '#44dfff' : '#ff5362',
+    )
     if (!watching && p.id === view.lock) {
       const lock = project(p.x, altitude(p), p.y)
       const radius = clamp((h * 18) / d, 13, 39)
@@ -249,7 +277,7 @@ export function overlay(canvas, camera, s, me, view, fx, map, touch, watching) {
     disc(c, 0, 0, 2.5, 'white', '#12253cb3', 1)
     c.restore()
   }
-  if (w > 1020 || (touch && w > 885)) compass(c, w, view.yaw, touch)
+  if (!s.score && (w > 1020 || (touch && w > 885))) compass(c, w, view.yaw, touch)
   health(c, me, w, h, touch)
   drawMap(c, s, me, view.yaw, map, w, h, view.map, touch)
 }

@@ -1,14 +1,15 @@
 import { birds } from './birds.js'
 
 export const winSeeds = 10,
+  levelBonus = 2,
   maxLevel = 11
 const starter = [0, 1, 2]
 const schedule = [
-  { name: 'Ящик', icon: 'box', coins: 90, points: 20, box: true },
+  { name: 'Сундук', icon: 'box', coins: 90, points: 20, box: true },
   { name: 'Монеты', icon: 'coin', coins: 140, points: 0 },
-  { name: 'Ящик', icon: 'box', coins: 90, points: 20, box: true },
+  { name: 'Серебряный', icon: 'box', coins: 100, points: 30, box: true, silver: true },
   { name: 'Очки силы', icon: 'power', coins: 0, points: 60 },
-  { name: 'Золотой ящик', icon: 'gold', coins: 120, points: 35, box: true, gold: true },
+  { name: 'Золотой сундук', icon: 'gold', coins: 140, points: 35, box: true, gold: true },
 ]
 export function rewardAt(index) {
   return { ...schedule[index % schedule.length], goal: (index + 1) * winSeeds }
@@ -22,7 +23,7 @@ export function titleFor(seeds) {
 }
 const count = (n) => (Number.isSafeInteger(n) && n >= 0 ? n : 0)
 export const validLevel = (n) => (Number.isInteger(n) && n >= 1 && n <= maxLevel ? n : 1)
-export const powerScale = (n) => 1 + 0.04 * (validLevel(n) - 1)
+export const powerScale = (n) => 1 + (levelBonus / 100) * (validLevel(n) - 1)
 export function loadProgress(serialized) {
   let data
   try {
@@ -49,7 +50,7 @@ export function loadProgress(serialized) {
 export const owned = (profile, id) => profile.unlocked.includes(id)
 export function odds(profile, box) {
   if (!box.box || profile.unlocked.length === birds.length) return 0
-  return box.gold || box.goal === winSeeds || profile.misses > 0 ? 1 : 0.5
+  return box.gold || box.goal === winSeeds || profile.misses > 0 ? 1 : box.silver ? 0.65 : 0.5
 }
 // A box without a bird always provides at least one first-level upgrade extra.
 export const extraResources = { coins: 30, points: 10 }
@@ -65,17 +66,29 @@ export function previewReward(profile, index) {
   const prize = rewardAt(index)
   if (!prize.box) return prize
   if (profile.unlocked.length === birds.length) return addBonus(prize)
-  const nextBox = index === profile.claimed || (!rewardAt(index - 1).box && index === profile.claimed + 1)
+  const nextBox =
+    index === profile.claimed || (index === profile.claimed + 1 && !rewardAt(profile.claimed).box)
   const guaranteed = prize.gold || index === 0 || (nextBox && odds(profile, prize) === 1)
-  return { ...prize, chance: guaranteed ? '100%' : nextBox ? '50%' : '50–100%' }
+  const base = 100 * odds({ ...profile, misses: 0 }, prize)
+  return {
+    ...prize,
+    chance: guaranteed ? '100%' : !nextBox && prize.silver && index > 2 ? base + '–100%' : base + '%',
+  }
 }
 // Free milestones, claimed in order. Coins and power points are guaranteed.
-// A bird is a bonus selected uniformly from the remaining species.
-export function claim(profile, index, random = Math.random) {
+// The first chest fills the starter roster's missing habitat. Gold chests
+// let the player choose a habitat, with no duplicates or consumed seeds.
+export function remaining(profile, kind) {
+  return birds.filter((b) => !owned(profile, b.id) && (!kind || b.kind === kind))
+}
+export function claim(profile, index, random = Math.random, kind = null) {
   if (index !== profile.claimed) return null
   let prize = rewardAt(index)
   if (profile.seeds < prize.goal) return null
-  const pool = birds.filter((b) => !owned(profile, b.id))
+  const focus = index === 0 ? 'ground' : prize.gold ? kind : null
+  const matching = remaining(profile, focus)
+  if (prize.gold && kind && !matching.length) return null
+  const pool = matching.length ? matching : remaining(profile)
   if (prize.box && pool.length) {
     if (random() < odds(profile, prize)) {
       prize.bird = pool[Math.floor(random() * pool.length)].id
@@ -106,10 +119,19 @@ export function upgrade(profile, id) {
 }
 export function matchReward(profile) {
   let awarded = false
-  return (player, winner) => {
-    if (awarded || player.rank !== 1 || winner?.id !== player.id) return 0
+  return (player, winner, match) => {
+    if (awarded) return 0
+    let amount = 0
+    if (match?.score) {
+      if (!match.end) return 0
+      if (match.teamWinner === -1) amount = 5
+      else if (player.team === match.teamWinner) amount = winSeeds
+      else if (player.kills > 0 || player.zoneTime >= 3 - 1e-6) amount = 2
+    } else if (player.rank === 1 && winner?.id === player.id) amount = winSeeds
+    else if (player.rank >= 2 && player.rank <= 5) amount = 5
+    if (!amount) return 0
     awarded = true
-    profile.seeds += winSeeds
-    return winSeeds
+    profile.seeds += amount
+    return amount
   }
 }

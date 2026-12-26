@@ -67,6 +67,20 @@ export function posture(p, t) {
   const land = p.landing || 0,
     amount = (p.motion || 0) * land
   const cycle = (p.travel || 0) / gait.stride
+  if (p.swimming) {
+    const phase = t * 3.3 + (p.id || 0)
+    return {
+      gait,
+      land,
+      amount: amount * 0.35,
+      motion: 0,
+      cycle: 0,
+      phase,
+      sway: Math.sin(phase) * 0.34,
+      bob: Math.cos(phase) * 0.46,
+      breath: 0.16 * Math.sin(phase * 0.6),
+    }
+  }
   const phase = cycle * TAU
   const sway = -amount * Math.sin(phase) * gait.sway
   const bob = amount * (0.4 - 0.74 * Math.cos(2 * phase))
