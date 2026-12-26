@@ -20,8 +20,9 @@ import { asset } from './asset.js'
 import { icon } from './icons.js'
 import { runBattle, stopBattle, beep } from './play.js'
 import { showcase } from './showcase.js'
-import { connect } from './network.js'
+import { connect, roomEndpoint } from './network.js'
 const $ = (q) => document.querySelector(q)
+const appVersion = $('meta[name="bird-android"]')?.content
 const menu = $('#menu'),
   modal = $('#modal'),
   header = $('#top')
@@ -112,14 +113,14 @@ function help() {
     <h3>Виды птиц</h3>${Object.values(kinds)
       .map((k) => `<p><b>${k.name}</b> · ${k.info}</p>`)
       .join('')}
-    <h3>Путь к славе</h3><p>За победу ты получаешь 10 семечек. За 2–5-е место в «Шедевре» или ничью — 5. При поражении стаи получишь 2 семечка, если выбил соперника или провёл в круге 3 с. Открой «Путь к славе», чтобы забрать награды. Новые птицы появляются в бесплатных сундуках. Нажми «Уровень» для улучшения за монеты и очки силы. Прогресс хранится в этом браузере.</p>
+    <h3>Путь к славе</h3><p>За победу ты получаешь 10 семечек. За 2–5-е место в «Шедевре» или ничью — 5. При поражении стаи получишь 2 семечка, если выбил соперника или провёл в круге 3 с. Открой «Путь к славе», чтобы забрать награды. Новые птицы появляются в бесплатных сундуках. Нажми «Уровень» для улучшения за монеты и очки силы. Прогресс сохраняется на этом устройстве.</p>
     <h3>Управление</h3>
     <p>На телефоне двигайся левым джойстиком. Проведи пальцем по небу, чтобы осмотреться. Зажми красную кнопку, чтобы стрелять по цели в жёлтой рамке. Для ручного прицеливания потяни кнопку в сторону. Камера при этом не поворачивается. Жёлтая кнопка включает способность.</p>
     <p>На компьютере двигайся на WASD. Стрелками поворачивай голову. Для прицельного огня зажми левую кнопку мыши и веди прицел, для автоатаки держи пробел. E или правая кнопка — способность.</p>
     <p>Нажми «Сесть» или G над сушей, затем двигайся как обычно. Нажми «Взлететь» или G, чтобы вернуться в воздух. Над водой водные птицы могут плавать, остальные взлетают сами.</p>
     <p>F или кнопка «Выше» меняет высоту. Нажми M или коснись мини-карты, чтобы увидеть остров.</p>
     <h3>Усиления</h3><p>Золотые бонусы увеличивают урон, зелёные восстанавливают здоровье. Можно подобрать до пяти усилений по 5% за бой. Водные птицы начинают лечиться через 3 с без урона, остальные — через 4 с.</p>
-    </div>${button('ok', 'Понятно', null, 'primary')}`,
+    </div>${appVersion ? button('appVersion', 'Обновления · ' + appVersion, 'cube') : ''}${button('ok', 'Понятно', null, 'primary')}`,
   )
   $('#ok').onclick = () => modal.close()
 }
@@ -405,10 +406,15 @@ function multiplayer(prefill = '') {
   popup(
     'С друзьями',
     `<b>${modes[mode].name} · ${modes[mode].format}</b><p>Создай комнату и отправь код друзьям. Свободные места займут боты.</p>
+    ${appVersion ? '<label id="serverLabel">Общий HTTPS-сервер Bird Game<input id="roomServer" type="url" inputmode="url" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="https://…" required></label>' : ''}
     ${button('host', 'Создать комнату', 'people', 'primary')}
     <form class="join"><input id="code" placeholder="Код" aria-label="Код комнаты" maxlength="5" autocomplete="off" value="${typeof prefill === 'string' ? prefill : ''}">${button('join', 'Войти')}</form>
     <p class="network-note">Все игроки должны открыть игру на одном сервере.</p>`,
   )
+  if (appVersion) {
+    $('#roomServer').value = read('server') || ''
+    $('#roomServer').oninput = () => $('#roomServer').setCustomValidity('')
+  }
   $('#host').onclick = () => join('')
   $('.join').onsubmit = (e) => {
     e.preventDefault()
@@ -428,21 +434,36 @@ function leave() {
   lobby()
 }
 function join(code) {
+  let endpoint
+  if (appVersion) {
+    const input = $('#roomServer')
+    endpoint = roomEndpoint(input.value.trim())
+    if (!endpoint) {
+      input.setCustomValidity('Введи адрес общего сервера Bird Game, начиная с https://')
+      input.reportValidity()
+      return
+    }
+    save('server', new URL(input.value.trim()).origin)
+  }
   popup('Подключение…', button('cancel', 'Отмена'), false)
   $('#cancel').onclick = leave
-  room = connect({ code, bird: selected, place, mode, powerLevel: progress.levels[selected] }, (msg) => {
-    if (msg.type === 'lobby') waiting(msg)
-    if (msg.type === 'start') {
-      modal.close()
-      battle(room, msg.id, modeKey(msg.mode))
-    }
-    if (msg.type === 'error') {
-      leave()
-      popup('Сеть', `<p id="reason"></p>${button('retry', 'Попробовать снова')}`)
-      $('#reason').textContent = msg.reason
-      $('#retry').onclick = () => multiplayer(code)
-    }
-  })
+  room = connect(
+    { code, bird: selected, place, mode, powerLevel: progress.levels[selected] },
+    (msg) => {
+      if (msg.type === 'lobby') waiting(msg)
+      if (msg.type === 'start') {
+        modal.close()
+        battle(room, msg.id, modeKey(msg.mode))
+      }
+      if (msg.type === 'error') {
+        leave()
+        popup('Сеть', `<p id="reason"></p>${button('retry', 'Попробовать снова')}`)
+        $('#reason').textContent = msg.reason
+        $('#retry').onclick = () => multiplayer(code)
+      }
+    },
+    endpoint,
+  )
 }
 function waiting({ code, players, host, id, mode: key }) {
   const match = modeKey(key)

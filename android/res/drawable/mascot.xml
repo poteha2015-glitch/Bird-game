@@ -1,0 +1,3 @@
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/penguin" android:insetLeft="11%" android:insetTop="17%"
+    android:insetRight="11%" android:insetBottom="5%"/>

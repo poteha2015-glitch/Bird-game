@@ -6,6 +6,7 @@
   "scripts": {
     "start": "node server.js",
     "test": "node --test",
+    "apk": "bash android/build.sh",
     "build": "node scripts/standalone.js"
   },
   "engines": {

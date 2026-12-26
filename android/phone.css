@@ -1,0 +1,106 @@
+#startup {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  background: #103160;
+  text-align: center;
+  padding: 24px;
+  z-index: 10;
+}
+#startup p {
+  font-size: 14px;
+  max-width: 320px;
+  margin-top: 12px;
+}
+#versions {
+  z-index: 9;
+}
+#versions .popup {
+  gap: 14px;
+}
+#versions a {
+  text-decoration: none;
+  color: #153369;
+}
+#versionNote {
+  font-size: 15px;
+  max-width: 360px;
+}
+#appVersion,
+#checkVersion,
+#downloadApk {
+  font-size: 16px;
+}
+#newVersion {
+  position: absolute;
+  background: linear-gradient(#fff67b, #ffad20);
+  top: 100%;
+  left: 0;
+  padding: 7px 12px;
+  border-radius: 12px;
+  border: 2px solid #142b54;
+  box-shadow: 0 3px #142b54;
+  color: #102852;
+  font-size: clamp(11px, 1.8dvh, 17px);
+}
+#serverLabel {
+  font-size: 14px;
+  display: grid;
+  gap: 7px;
+  width: 100%;
+  color: #bee8ff;
+}
+#roomServer {
+  width: 100%;
+  padding: 12px 8px;
+  background: #0a1c37;
+  color: white;
+  border: 2px solid #5187c6;
+  border-radius: 14px;
+  font: inherit;
+  text-align: center;
+}
+#roomServer::placeholder {
+  color: #acb6da;
+}
+@media (orientation: landscape) and (max-height: 535px) {
+  #newVersion {
+    top: 0;
+    left: 16vw;
+  }
+  #versions .popup {
+    gap: 9px;
+    padding: 14px 20px 19px;
+  }
+  #versions .popup h2 {
+    font-size: 28px;
+  }
+  #versions .popup a,
+  #versions #checkVersion {
+    min-height: 44px;
+    padding: 10px;
+  }
+  #modal .popup:has(#roomServer) {
+    gap: 8px;
+    padding: 12px 18px;
+  }
+  #modal .popup:has(#roomServer) p {
+    font-size: 12px;
+  }
+  #roomServer {
+    padding: 7px;
+  }
+}
+@media (orientation: portrait) {
+  #newVersion {
+    top: 5px;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+}
+@supports not (height: 100dvh) {
+  #menu {
+    min-height: 100vh;
+  }
+}
