@@ -47,8 +47,19 @@
         <div><b id="ours"></b><span id="clock"></span><b id="theirs"></b></div>
         <small id="objective"></small>
       </div>
-      <div id="mobility"><button id="land" aria-pressed="false" title="Посадка или взлёт (G)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 20h16"/></svg><span>Сесть</span></button>
-      <button id="altitude" aria-pressed="false" aria-label="Сменить высоту"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m4 12 8-7 8 7M4 20l8-7 8 7"/></svg><span>Выше</span></button></div>
+      <div id="mobility" role="group" aria-label="Управление высотой">
+        <button id="descend" aria-label="Снизиться" title="Снизиться или сесть (G)">
+          <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M12 3h8v13h9L16 30 3 16h9Z"/></svg>
+        </button>
+        <div id="heightGauge" role="meter" aria-label="Высота полёта" aria-valuemin="0" aria-valuemax="10" aria-valuenow="4">
+          <small id="heightLabel">Высота</small>
+          <div><b id="heightValue">4</b><span>/10</span></div>
+          <div class="heightTrack"><div id="heightFill"></div></div>
+        </div>
+        <button id="ascend" aria-label="Взлететь" title="Взлететь или подняться (F)">
+          <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M12 29h8V16h9L16 2 3 16h9Z"/></svg>
+        </button>
+      </div>
       <button id="mapButton" aria-label="Карта острова"></button>
       <div id="announcement"></div>
       <div class="keys">WASD · Полёт &nbsp; Пробел · Атака &nbsp; E · Способность</div>

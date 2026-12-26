@@ -124,3 +124,27 @@ test(
     }
   },
 )
+
+test(
+  'A guest sees the exact intermediate height selected by the host and a stable hover after release',
+  { timeout: 8500 },
+  async (t) => {
+    const join = await roomTest(t)
+    const host = await join()
+    const { code } = await host.receive((m) => m.type === 'lobby')
+    const guest = await join(code, 2, 1)
+    await host.receive((m) => m.players?.length === 2)
+    host.sendJSON({ type: 'go' })
+    await guest.receive((m) => m.type === 'start')
+    host.sendJSON({ type: 'input', flightLevel: 7 })
+    const first = await guest.receive((m) => m.units?.[0].lift === 0.5)
+    const held = await guest.receive((m) => m.time > first.time + 0.8)
+    assert.equal(held.units[0].lift, 0.5)
+    host.sendJSON({ type: 'input', flightLevel: 2 })
+    const low = await guest.receive((m) => m.units?.[0].landing === 0.5)
+    assert.equal(low.units[0].lift, 0)
+    assert.equal(low.units[0].swimming, false)
+    const still = await guest.receive((m) => m.time > low.time + 0.5)
+    assert.equal(still.units[0].landing, 0.5)
+  },
+)

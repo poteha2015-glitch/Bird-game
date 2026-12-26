@@ -10,6 +10,7 @@ import {
 } from './modes.js'
 import { validLevel, powerScale } from './progress.js'
 import { gaits, sizeFactor } from './gait.js'
+import { advanceHeight, contact } from './altitude.js'
 import { birds, limit, flightSpeed } from './birds.js'
 
 import { size, mid, arena, biome, altitude, height, ground, coverHeight, landmarks } from './island.js'
@@ -193,7 +194,7 @@ function damage(s, p, amount, owner) {
   if (p.hp <= 0 || (owner && (p.shield > 0 || allied(owner, p)))) return 0
   if (owner) {
     amount *= (owner.bot ? 0.73 : 1) * (1 + owner.level * 0.05) * powerScale(owner.powerLevel)
-    if (birds[p.bird].kind === 'ground' && p.landing > 0.9) amount *= 0.88
+    if (birds[p.bird].kind === 'ground' && contact(p) > 0.9) amount *= 0.88
     if (p.mark > 0 && p.hunter === owner.id) amount *= 1.4
   }
   const taken = Math.min(amount, p.hp)
@@ -736,7 +737,15 @@ function returnToBase(s, p) {
 export function step(s, inputs) {
   if (s.end) return
   s.time += tick
-  if (s.time < 0) return
+  if (s.time < 0) {
+    // Let players set their altitude during the countdown, before horizontal movement unlocks.
+    for (const p of s.units) {
+      const input = inputs[p.id]
+      if (!p.bot && Number.isFinite(input?.flightLevel))
+        advanceHeight(p, input, birds[p.bird].kind, height(p.x, p.y) < 0, tick)
+    }
+    return
+  }
   if (!s.score) s.ring = clamp(2200 - (s.time - 3) * 29, 0, 2550)
   for (const p of s.units) {
     if (p.hp <= 0) {
@@ -763,20 +772,16 @@ export function step(s, inputs) {
     // debuffs and roots rather than animating a bird against a wall.
     const mobile = p.stun <= 0 && p.root <= 0
     const water = height(p.x, p.y) < 0
-    const walking = !!input.walk && !input.high && (!water || b.kind === 'water')
-    const high = input.high && p.landing === 0
-    const descend = walking && p.lift === 0
-    p.lift = clamp(p.lift + (high ? 1 : -1) * tick * (b.kind === 'air' ? 1.5 : 1.12), 0, 1)
-    p.landing = clamp(p.landing + (descend ? 1 : -1) * tick * 1.82, 0, 1)
+    advanceHeight(p, input, b.kind, water, tick)
+    const land = contact(p)
     const stride = gaits[p.bird].stride
-    const swimming = water && b.kind === 'water' && p.landing > 0
     const flying = flightSpeed(b)
-    const walkSpeed = swimming
+    const walkSpeed = p.swimming
       ? b.speed * 0.96
       : b.kind === 'ground'
         ? b.speed * 0.78
         : Math.min(b.speed * 0.52, stride * 2.85)
-    const speed = flying + (walkSpeed - flying) * p.landing
+    const speed = flying + (walkSpeed - flying) * land
     const scale =
       (speed * tick * (p.haste > 0 ? 1.85 : p.tiny > 0 ? 1.38 : p.slow > 0 ? 0.4 : 1)) /
       Math.max(1, Math.hypot(x, y))
@@ -784,12 +789,12 @@ export function step(s, inputs) {
       oy = p.y
     move(p, mobile ? x * scale : 0, mobile ? y * scale : 0)
     // Crossing the shoreline changes the stance immediately for the renderer.
-    p.swimming = p.landing > 0 && b.kind === 'water' && height(p.x, p.y) < 0
+    p.swimming = land > 0 && b.kind === 'water' && height(p.x, p.y) < 0
     p.vx = mobile ? clamp((p.x - ox) / tick, -speed * 2, speed * 2) : 0
     p.vy = mobile ? clamp((p.y - oy) / tick, -speed * 2, speed * 2) : 0
     const moved =
       mobile && (x || y) ? Math.min(scale * Math.hypot(x, y), Math.hypot(p.x - ox, p.y - oy)) : 0
-    if (moved > 0.01 && p.landing > 0) {
+    if (moved > 0.01 && land > 0) {
       p.bearing = Math.atan2(p.y - oy, p.x - ox)
       p.travel += moved / sizeFactor(p)
       p.motion = Math.min(1, p.motion + tick * 10)

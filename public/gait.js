@@ -1,3 +1,5 @@
+import { contact } from './altitude.js'
+
 // Distances are in the same units as the island and combat simulation.
 // Height at rest, body pitch, full stride, foot clearance, lateral sway,
 // head thrust, stance width, and type of foot. Order is the saved bird ID.
@@ -64,7 +66,7 @@ export function footfall(gait, cycle, side, amount) {
 
 export function posture(p, t) {
   const gait = gaits[p.bird]
-  const land = p.landing || 0,
+  const land = contact(p),
     amount = (p.motion || 0) * land
   const cycle = (p.travel || 0) / gait.stride
   if (p.swimming) {

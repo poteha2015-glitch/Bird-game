@@ -108,6 +108,7 @@ function onMessage(client, m, rooms) {
       ax: axis(m.ax),
       high: m.high === true,
       walk: m.walk === true,
+      flightLevel: Number.isInteger(m.flightLevel) ? m.flightLevel : undefined,
       pitch: Number.isFinite(m.pitch) ? Math.max(-1.22, Math.min(1.22, m.pitch)) : undefined,
       ay: axis(m.ay),
       shoot: m.shoot === true,
@@ -224,7 +225,12 @@ export function gameServer() {
     for (const room of rooms.values()) {
       const w = room.world
       if (!w || w.end) continue
-      for (const c of room.clients) if (Date.now() - c.lastInput > 650) room.inputs[c.slot] = {}
+      for (const c of room.clients) {
+        if (Date.now() - c.lastInput > 650) {
+          // A lost connection stops movement while retaining the last safe altitude.
+          room.inputs[c.slot] = { flightLevel: room.inputs[c.slot]?.flightLevel }
+        }
+      }
       step(w, room.inputs)
       if (frame % 2 === 0 || w.end) {
         const payload = snapshot(w)

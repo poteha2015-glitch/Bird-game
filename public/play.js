@@ -6,6 +6,7 @@ import { render } from './draw.js'
 import { prepareFlight } from './flight.js'
 import { flightInput, triggerOffset } from './aim.js'
 import { height } from './island.js'
+import { ceiling, flightLevel, heightControl } from './altitude.js'
 
 let audio
 export function beep(hz) {
@@ -50,31 +51,42 @@ export function stopBattle() {
   dispose = null
 }
 
-function controls(input, signal, pauseGame, view) {
-  const showModes = () => {
-    $('#land').setAttribute('aria-pressed', view.walk)
-    $('#land span').textContent = view.walk ? 'Взлететь' : 'Сесть'
-    $('#altitude').setAttribute('aria-pressed', view.high)
-    $('#altitude span').textContent = view.high ? 'Ниже' : 'Выше'
+const mobility = $('#mobility')
+const up = $('#ascend'),
+  downArrow = $('#descend')
+const gauge = $('#heightGauge'),
+  heightLabel = $('#heightLabel'),
+  heightValue = $('#heightValue'),
+  heightFill = $('#heightFill')
+
+function controls(input, signal, pauseGame, view, altitude) {
+  function press(id, sign) {
+    if (mobility.hidden || view.map || $('dialog').open) return
+    altitude.press(id, sign, performance.now())
   }
-  const changeHeight = () => {
-    view.walk = false
-    view.high = !view.high
-    showModes()
+  for (const [button, sign] of [
+    [up, 1],
+    [downArrow, -1],
+  ]) {
+    listen(button, 'pointerdown', (e) => {
+      if (e.button !== 0) return
+      e.preventDefault()
+      button.setPointerCapture(e.pointerId)
+      press(e.pointerId, sign)
+    })
+    // Keyboard and accessibility activation can fire click without pointerdown.
+    listen(button, 'click', (e) => {
+      if (e.detail !== 0) return
+      press(button, sign)
+      altitude.release(button)
+    })
   }
-  const changeWalk = () => {
-    view.high = false
-    view.walk = !view.walk
-    showModes()
-  }
-  showModes()
-  listen($('#land'), 'click', changeWalk)
   const toggleMap = () => {
+    reset()
     view.map = !view.map
     $('#mapButton').classList.toggle('open', view.map)
   }
   $('#mapButton').classList.remove('open')
-  listen($('#altitude'), 'click', changeHeight)
   listen($('#mapButton'), 'click', toggleMap)
   const down = new Set()
   let triggerX = 0,
@@ -88,6 +100,7 @@ function controls(input, signal, pauseGame, view) {
   }
   function reset() {
     down.clear()
+    altitude.stop()
     view.turn = 0
     view.look = 0
     view.drag = false
@@ -120,8 +133,11 @@ function controls(input, signal, pauseGame, view) {
   listen(window, 'keydown', (e) => {
     if ($('dialog').open) return
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault()
-    if (e.code === 'KeyG' && !e.repeat && view.active) changeWalk()
-    if (e.code === 'KeyF' && !e.repeat && view.active) changeHeight()
+    if (e.code === 'KeyF' || e.code === 'KeyG') {
+      e.preventDefault()
+      if (!e.repeat) press(e.code, e.code === 'KeyF' ? 1 : -1)
+      return
+    }
     if (e.code === 'KeyM' && !e.repeat && view.active) toggleMap()
     if (e.code === 'Escape' && view.map) {
       toggleMap()
@@ -137,6 +153,7 @@ function controls(input, signal, pauseGame, view) {
     if (e.code === 'Space' && !e.repeat) queueShot()
   })
   listen(window, 'keyup', (e) => {
+    altitude.release(e.code)
     down.delete(e.code)
     keyboard()
   })
@@ -232,6 +249,7 @@ function controls(input, signal, pauseGame, view) {
   })
   listen(window, 'pointermove', move)
   function release(e) {
+    altitude.release(e.pointerId)
     if (moveID === e.pointerId) {
       moveID = null
       stick.firstChild.style.transform = ''
@@ -268,13 +286,12 @@ export function runBattle({
 }) {
   stopBattle()
   const engine = prepareFlight()
-  const view = { active: !!engine, yaw: 0, pitch: -0.201, high: false, walk: false, map: false }
+  const view = { active: !!engine, yaw: 0, pitch: -0.201, map: false }
   $('#scene').hidden = !engine
   $('#mapButton').hidden = !engine
   $('#battle').classList.toggle('flight', !!engine)
-  $('.keys').textContent = engine
-    ? 'WASD · Движение   G · Посадка   F · Высота   Пробел · Атака   E · Сила'
-    : 'WASD · Полёт    Пробел · Атака    E · Сила'
+  $('.keys').textContent = 'WASD · Движение   F ↑   G ↓   Пробел · Атака   E · Сила'
+  mobility.hidden = false
   const abort = new AbortController(),
     input = {},
     cam = { x: 0, y: 0 }
@@ -343,11 +360,15 @@ export function runBattle({
       last = performance.now()
     })
   }
-  const reset = controls(input, abort.signal, pauseGame, view)
+  const altitude = heightControl(input)
+  const reset = controls(input, abort.signal, pauseGame, view, altitude)
   document.addEventListener(
     'visibilitychange',
     () => {
-      if (document.hidden && !net) pauseGame()
+      if (document.hidden) {
+        if (net) reset()
+        else pauseGame()
+      }
     },
     { signal: abort.signal },
   )
@@ -372,8 +393,18 @@ export function runBattle({
       $('#objective').textContent =
         mode === 'flocks' ? 'Битва стай · до ' + rules.goal : status + ' · до ' + rules.goal + ' с'
     }
-    const canSwim = birds[me.bird].kind === 'water' && height(me.x, me.y) < 0
-    $('#land span').textContent = view.walk ? 'Взлететь' : canSwim ? 'Плыть' : 'Сесть'
+    const level = flightLevel(me)
+    const shown = Math.round(level)
+    const label =
+      shown === 0 ? (me.swimming ? 'Плыву' : 'Земля') : shown === 1 && !canLand(me) ? 'Над водой' : 'Высота'
+    if (heightLabel.textContent !== label) heightLabel.textContent = label
+    if (heightValue.textContent !== String(shown)) {
+      heightValue.textContent = shown
+      gauge.setAttribute('aria-valuenow', shown)
+    }
+    heightFill.style.transform = 'scaleX(' + level / ceiling + ')'
+    up.classList.toggle('held', altitude.direction > 0)
+    downArrow.classList.toggle('held', altitude.direction < 0)
     const alert =
       me.hp <= 0 && team
         ? 'Возвращение через ' + Math.ceil(me.respawn) + ' с'
@@ -381,19 +412,17 @@ export function runBattle({
           ? 'Вернись в круг!'
           : now < missUntil
             ? 'Нет цели рядом'
-            : view.walk && !watching && !canSwim && height(me.x, me.y) < 0
-              ? 'Посадка только на суше'
-              : watching
-                ? 'Наблюдение'
-                : me.stun > 0
-                  ? 'Оглушение'
-                  : me.root > 0
-                    ? 'В ловушке'
-                    : me.swimming
-                      ? 'Плавание'
-                      : mode === 'control' && d <= controlRadius
-                        ? 'В круге'
-                        : ''
+            : watching
+              ? 'Наблюдение'
+              : me.stun > 0
+                ? 'Оглушение'
+                : me.root > 0
+                  ? 'В ловушке'
+                  : me.swimming
+                    ? 'Плавание'
+                    : mode === 'control' && d <= controlRadius
+                      ? 'В круге'
+                      : ''
     const msg = count > 0 ? String(count) : state.time < 0.72 ? 'В бой!' : alert
     if (count !== lastCount && count >= 0) {
       sound(count > 0 ? 400 : 900)
@@ -414,11 +443,7 @@ export function runBattle({
       sound(255)
       lastFire = now
     }
-    $('#land').hidden =
-      $('#altitude').hidden =
-      $('#attacks').hidden =
-      stick.hidden =
-        watching || (team && me.hp <= 0)
+    mobility.hidden = $('#attacks').hidden = stick.hidden = watching || (team && me.hp <= 0)
   }
   function finish(me, winner, spectate) {
     menuOpen = false
@@ -426,11 +451,16 @@ export function runBattle({
     reset()
     onEnd(me, winner, spectate, state)
   }
+  function canLand(p) {
+    return birds[p.bird].kind === 'water' || height(p.x, p.y) >= 0
+  }
   function loop(now) {
     const dt = clamp((now - last) * 0.001, 0, 0.32)
     last = now
     frameID = requestAnimationFrame(loop)
     if (paused) return
+    const pilot = state?.units[id]
+    if (pilot?.hp > 0 && !watching) altitude.update(dt, canLand(pilot), now)
     const commands = flightInput(
       view,
       input,
@@ -461,12 +491,10 @@ export function runBattle({
     if (team && !state.end && knockedOut !== player.hp <= 0) {
       knockedOut = player.hp <= 0
       reset()
+      altitude.respawn()
       if (!knockedOut) {
         view.ready = true
         view.yaw = Math.atan2(center.y - player.y, center.x - player.x)
-        view.walk = view.high = false
-        for (const sel of ['#land', '#altitude']) $(sel).setAttribute('aria-pressed', 'false')
-        $('#altitude span').textContent = 'Выше'
         view.pitch = -0.201
         engine?.reset()
         previous = null

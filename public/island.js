@@ -1,4 +1,5 @@
 import { stanceHeight } from './gait.js'
+import { contact } from './altitude.js'
 
 // Coordinates are shared by the authoritative simulation, the renderer and the map.
 // X is east, Y is south, h is the altitude above the sea.
@@ -80,7 +81,8 @@ export function height(x, y) {
 export const ground = (x, y) => Math.max(0, height(x, y))
 export const altitude = (p) =>
   ground(p.x, p.y) +
-  (p.landing ? mix(94, p.swimming ? 8 : stanceHeight(p), p.landing) : 94) +
+  (p.landing ? mix(94, stanceHeight(p), p.landing) : 94) +
+  (p.swimming ? (8 - stanceHeight(p)) * contact(p) : 0) +
   (p.lift || 0) * 125
 export function coverHeight(r) {
   return [2.83, 3.8, 3.8, 1.76, 2, 1.92, 3.3, 1.86, 2.38, 4.7, 4.4, 3.1][r.type] * r.r

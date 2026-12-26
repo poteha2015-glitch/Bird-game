@@ -115,8 +115,6 @@ export function flightInput(view, buttons, state, id, dt, aspect = 16 / 9) {
     tx: ax,
     ty: ay,
     pitch: clamp(pitch, -1.22, 1.22),
-    high: view.high,
-    walk: view.walk,
     x: -buttons.y * c - buttons.x * s,
     y: buttons.x * c - buttons.y * s,
   }

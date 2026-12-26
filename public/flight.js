@@ -144,7 +144,7 @@ function build() {
       camera.updateProjectionMatrix()
       firstPerson.updateProjectionMatrix()
       const { land, sway, bob, breath } = posture(me, t)
-      const eyeHeight = altitude(me) + land * sizeFactor(me) * (me.bird === 6 ? 21 : 15)
+      const eyeHeight = altitude(me) + me.landing * sizeFactor(me) * (me.bird === 6 ? 21 : 15)
       if (alt === null) alt = eyeHeight
       const before = alt
       alt += (eyeHeight - alt) * (1 - Math.exp(-19 * dt))
